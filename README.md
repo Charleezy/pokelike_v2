@@ -233,11 +233,14 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
 
 ### Phase 5 — difficulty tuning for auto-play
 
-- [ ] **Elite 4 should full-heal between battles.** Today the gauntlets explicitly don't:
-      `doEliteGauntlet` (`js/game.js:1337-1373`) and `doBothElite4` (`js/game.js:1171-1213`)
-      loop prep-screen → `runBattleScreen` with no HP restore, so only manual item use heals.
-      Full-heal precedents exist at `startMap` (`js/game.js:657-659`), `doPokeCenterNode`
-      (`js/game.js:2075`) and `doSilverNode` (`js/game.js:1288`).
+- [x] **Elite 4 full-heals between battles.** Done, ahead of the rest of Phase 5 — the league was
+      the hardest stretch in the game and would have killed an auto-played run outright.
+      `doEliteGauntlet` and the Tot variant `doBothElite4` now call `fullHealTeam()` before each
+      of the five battles, which restores HP and revives fainted members, matching what entering
+      a map and a Pokemon Center already do. It is gated on the existing `isResumedFight` check,
+      the same one that skips the prep screen, so a mid-gauntlet reload can't farm free heals.
+      Losing still restarts the whole gauntlet (`retryCurrentMap` resets `eliteIndex`), so the
+      league is easier but not trivial. Documented in `js/rules.js` in both surfaces.
 - [ ] **Wild battles should grant 0.5 levels.** Commit `1d832fd` deliberately set them to zero:
       `baseGainOverride = 0` at `js/game.js:1086` (alpha mini-boss too, `js/game.js:2225`),
       hard-skipped at `js/game.js:3208`. Current table — wild/alpha/legendary 0, trainer 2, gym
