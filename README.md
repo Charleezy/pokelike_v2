@@ -175,9 +175,13 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
         the layers and `move_tutor`/`trade` are already 0 at L11.
   - [ ] ⚠️ **Zeroing the direct weights isn't sufficient.** `question` nodes climb to 18 in
         L5–L10, and `resolveQuestionMark()` (`js/game.js:864`) resolves a `?` into a concrete
-        type *at run time*, which can land on an interactive node deep in a map. Either exclude
-        interactive outcomes from late-layer `?` resolution, or keep `?` out of the late layers
-        too.
+        type *at run time*, which can land on an interactive node deep in a map.
+        **Decided: make the resolution layer-aware** rather than deleting `?` from late layers.
+        The function takes no arguments today, so it needs the layer passed in, and late-layer
+        rolls re-route the interactive outcomes (catch 8%, item 8%, shiny, mega, and the
+        interactive entries in the random-event table) onto battle/trainer. Costs one signature
+        change; the alternative — `question: 0` in L6–L11 — is a smaller edit but strips eggs,
+        shinies, megas and the whole random-event table out of the back half of every map.
   - [ ] ⚠️ **Gens 2–5 and Tot have no per-layer table at all.** `GEN2_NODE_WEIGHTS`
         (`js/map.js:46-48`) is one flat distribution applied to every content layer. Front-loading
         there means converting it to a per-layer array or applying a layer-based multiplier —
@@ -364,6 +368,21 @@ surfacing information that's already in the data, **without changing how battles
         `node.trainerSprite`). Deterministic and hover becomes a plain data read, but it changes
         rng ordering once — a one-time balance shift — and adds a `state` field, so it needs the
         additive-with-defaults treatment that `AGENTS.md` calls for.
+- [ ] **Types on the evolution chain in the Pokédex.** Mostly already built: the dex detail
+      modal renders a full chain with sprites, names, evolution levels and proper branching —
+      `buildEvoChain` (`js/data.js:1215`) walks back to the base species and returns a recursive
+      `evolvesInto` tree, and `renderEvoNode` (`js/ui.js:4976`) draws it, with
+      `.dex-evo-branch` already handling multi-branch lines. Eevee's 8 branches render today.
+      The actual gap is **type badges per node** — same `.type-badge` treatment just added to the
+      boss hover. `getSpeciesTypes` reads the local bundle, so this needs no network.
+      Two wrinkles found while looking:
+  - [ ] The level label uses `node.evolvesInto[0].level` for the whole branch set
+        (`js/ui.js:5002`). Every Eevee branch is level 20 so it's right today, but it would
+        silently mislabel a branching line whose branches differ.
+  - [ ] `renderEvoNode` does `await fetchPokemonById(node.id)` **per node** just for name and
+        sprite — a PokeAPI call each, which is slow and breaks offline (see Phase 1). The local
+        bundle already has both, and `BRANCHING_EVOLUTIONS` even carries `name` and `types`
+        inline (`js/data.js:2458`). Worth dropping the fetch while adding types.
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.
@@ -371,6 +390,23 @@ surfacing information that's already in the data, **without changing how battles
       change battle outcomes, which is the opposite of the goal here.
 
 ### Known bugs & cleanups
+
+- [ ] **Move tutors should upgrade both of a Pokémon's moves, not one.** Inherited from the
+      game this was cloned from, where a Pokémon had a single move so "upgrade the move" needed
+      no choice. Here dual-type Pokémon carry two, and the tutor upgrades exactly one
+      (`doMoveTutorNode` → `pickMoveToUpgrade` → `upgradeMoveTier`, `js/game.js:2728-2790`).
+      Change: upgrade every move still below max tier (the existing `upgradable` /
+      `(m.tier ?? 0) < 2` check already identifies them, and the "Mastered!" state already
+      covers the nothing-to-do case). Knock-ons:
+  - [ ] The completion notification names a single move (`js/game.js:2784`) — needs to name
+        both.
+  - [ ] `pickMoveToUpgrade` (`js/game.js:2691`) stays alive — it's also used by the usable-item
+        path at `js/game.js:2012`, so only the tutor call site goes.
+  - [ ] This removes one of the few genuine player choices, which is the point for an idle
+        companion, and it deletes one of the unbounded-input deadlock points catalogued in
+        Phase 3. It's also a straight buff, so it pulls in the same direction as the Phase 5
+        difficulty work.
+  - [ ] Update `js/rules.js` — it describes the tutor's current one-move behaviour.
 
 - [ ] **Metronome is wrong for this version.** Low priority. The item was designed for the
       original one-move-per-Pokémon game, where it existed to let a dual-type attack with its
