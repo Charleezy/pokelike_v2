@@ -1156,11 +1156,25 @@ function trainerNodeLabel(node, isGen2Mode) {
   return `<div class="tt-title">${who} — +2 Levels</div><div class="tt-team">${rows}</div>`;
 }
 
-// The league node used to show nothing but "Elite Four & <champion>". Its five
-// members carry 30 Pokémon between them — far too many to list the way a gym
-// roster is listed — so this summarises one row per member: who they are, their
-// specialty, how many Pokémon and the level band. Beaten members dim out and
-// the one you're facing next is marked, using state.eliteIndex.
+// One roster row — sprite, name, type chips, held item, level. Shared by the
+// gym tooltip and the league tooltip so they read identically.
+function bossTeamRows(team) {
+  return (team || []).map(p => `
+    <div class="tt-poke-row">
+      <img class="tt-poke-sprite" src="sprites/pokemon/${p.speciesId}.png" onerror="this.style.visibility='hidden'">
+      <div class="tt-poke-info">
+        <span class="tt-poke-name">${p.name}</span>
+        ${typeBadgesHtml(p.speciesId)}
+      </div>
+      ${p.heldItem && typeof itemIconHtml === 'function' ? `<span class="tt-poke-item">${itemIconHtml(p.heldItem, 16)}</span>` : ''}
+      <span class="tt-poke-lv">Lv${p.level}</span>
+    </div>`).join('');
+}
+
+// The league node used to show nothing but "Elite Four & <champion>". It shows
+// the roster of the member you're about to fight, exactly like a gym tooltip —
+// the remaining four each get their own full prep screen (showElitePrepScreen)
+// before their battle, so there's no need to dump all 30 Pokémon here.
 function eliteNodeLabel(runGen, isGen2, isGen3) {
   const lineup =
     (typeof state !== 'undefined' && state.bothGens && Array.isArray(state.eliteLineup) && state.eliteLineup.length)
@@ -1175,29 +1189,20 @@ function eliteNodeLabel(runGen, isGen2, isGen3) {
     return '<div class="tt-title">Elite Four &amp; Champion</div>';
   }
 
-  const champ = lineup[lineup.length - 1];
-  const beaten = (typeof state !== 'undefined' && state.eliteIndex) || 0;
+  // Resume support: a gauntlet left mid-way re-enters at state.eliteIndex, so
+  // preview whoever is actually up next rather than always the first member.
+  const idx = Math.min((typeof state !== 'undefined' && state.eliteIndex) || 0, lineup.length - 1);
+  const boss = lineup[idx];
+  if (!boss) return '<div class="tt-title">Elite Four &amp; Champion</div>';
 
-  const rows = lineup.map((boss, i) => {
-    const levels = (boss.team || []).map(p => p.level).filter(Number.isFinite);
-    const lo = levels.length ? Math.min(...levels) : null;
-    const hi = levels.length ? Math.max(...levels) : null;
-    const band = lo === null ? '' : (lo === hi ? `Lv${lo}` : `Lv${lo}-${hi}`);
-    // Champions are listed as "Mixed" rather than a real type — no chip for it.
-    const t = boss.type;
-    const typeHtml = (t && t !== 'Mixed')
-      ? `<span class="type-badge type-${String(t).toLowerCase()}">${t}</span>`
-      : '<span class="tt-elite-mixed">Mixed</span>';
-    const cls = i < beaten ? ' tt-elite-row--done' : (i === beaten ? ' tt-elite-row--next' : '');
-    return `<div class="tt-elite-row${cls}">
-        <span class="tt-elite-name">${i < beaten ? '✓ ' : ''}${boss.name}</span>
-        ${typeHtml}
-        <span class="tt-poke-lv">${(boss.team || []).length} · ${band}</span>
-      </div>`;
-  }).join('');
+  const who = boss.title === 'Champion' ? `${boss.name} — Champion` : `${boss.name} — ${boss.type}`;
+  const rest = lineup.slice(idx + 1).map(b => b.name).join(', ');
+  const sub = rest
+    ? `<div class="tt-sub">${idx + 1} of ${lineup.length} · then ${rest}</div>`
+    : '';
 
-  return `<div class="tt-title">Elite Four &amp; ${champ?.name || 'Champion'}</div>` +
-         `<div class="tt-team">${rows}</div>`;
+  return `<div class="tt-title">${who}</div>${sub}` +
+         `<div class="tt-team">${bossTeamRows(boss.team)}</div>`;
 }
 
 function getNodeLabel(node) {
@@ -1217,17 +1222,8 @@ function getNodeLabel(node) {
       : (typeof GYM_LEADERS !== 'undefined' ? GYM_LEADERS : null);
     if (leaders && mi >= 0 && mi < leaders.length) {
       const leader = leaders[mi];
-      const teamHtml = leader.team.map(p => `
-        <div class="tt-poke-row">
-          <img class="tt-poke-sprite" src="sprites/pokemon/${p.speciesId}.png" onerror="this.style.visibility='hidden'">
-          <div class="tt-poke-info">
-            <span class="tt-poke-name">${p.name}</span>
-            ${typeBadgesHtml(p.speciesId)}
-          </div>
-          ${p.heldItem && typeof itemIconHtml === 'function' ? `<span class="tt-poke-item">${itemIconHtml(p.heldItem, 16)}</span>` : ''}
-          <span class="tt-poke-lv">Lv${p.level}</span>
-        </div>`).join('');
-      return `<div class="tt-title">${leader.name} — ${leader.type} Gym</div><div class="tt-team">${teamHtml}</div>`;
+      return `<div class="tt-title">${leader.name} — ${leader.type} Gym</div>` +
+             `<div class="tt-team">${bossTeamRows(leader.team)}</div>`;
     }
     if (mi === 8) return eliteNodeLabel(_lblGen, isGen2, isGen3);
     return 'Gym Leader';

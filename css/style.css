@@ -850,13 +850,6 @@ h1, h2, .pixel-font {
 #map-node-tooltip .tt-poke-row { display: flex; align-items: center; gap: 6px; }
 #map-node-tooltip .tt-poke-sprite { width: 30px; height: 30px; image-rendering: pixelated; flex-shrink: 0; }
 #map-node-tooltip .tt-poke-name { flex: 1; font-size: 9px; color: #f0ece0; line-height: 1.3; }
-/* Elite Four summary: one row per member instead of 30 Pokémon. */
-#map-node-tooltip .tt-elite-row { display: flex; align-items: center; gap: 6px; }
-#map-node-tooltip .tt-elite-name { flex: 1; font-size: 9px; color: #f0ece0; white-space: nowrap; }
-#map-node-tooltip .tt-elite-row .type-badge { font-size: 6px; padding: 1px 3px; letter-spacing: 0; }
-#map-node-tooltip .tt-elite-mixed { font-size: 7px; color: #b0a8a0; }
-#map-node-tooltip .tt-elite-row--done { opacity: 0.45; }
-#map-node-tooltip .tt-elite-row--next .tt-elite-name { color: #ffd76b; }
 #map-node-tooltip .tt-poke-item { flex-shrink: 0; line-height: 0; }
 #map-node-tooltip .tt-poke-lv { font-size: 9px; color: #ffd76b; flex-shrink: 0; }
 /* Name stacked over its type chips. .tt-poke-name carries flex:1 for the old
