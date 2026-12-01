@@ -454,6 +454,33 @@ surfacing information that's already in the data, **without changing how battles
 - [ ] Abilities (present in the project this one was cloned from) are **not planned**. They'd
       change battle outcomes, which is the opposite of the goal here.
 
+### Bigger features
+
+- [ ] **Bill's PC — store and retrieve Pokémon.** Today a full team makes catching destructive:
+      `showSwapScreen` (`js/game.js:1620`) asks which member to replace, and the replaced one is
+      **gone permanently** — `state.team.splice(idx, 1, newPoke)`, with only its held item
+      returned to the bag (`js/game.js:1686-1689`). There's nowhere to put a Pokémon you might
+      want later, so every catch past `state.maxTeamSize` is a deletion.
+      Access points, per the idea: Pokémon Centers (`doPokeCenterNode`, `js/game.js:2075`) and/or
+      the start of a map (`startMap`, `js/game.js:652`). Map-start is the better fit for
+      companion mode — it's already a natural pause point with a full heal, and it lands in the
+      manual phase rather than interrupting the auto phase.
+  - [ ] UI precedent already exists: the Hall of Fame starter picker is a box grid using
+        `.pc-slot` / `.pc-slot-name` / `.pc-slot-lv` (`js/game.js:535-578`, `css/style.css:392`).
+        A run PC can reuse that styling rather than inventing one.
+  - [ ] Storage lives on `state` (e.g. `state.pc = []`), so `saveRun()` carries it — additive
+        and optional per the `AGENTS.md` save-shape rule. Watch the size: `poke_current_run`
+        is also what syncs to the cloud, and the dex was deliberately slimmed to shrink that
+        payload, so a PC wants the same treatment (ids and the few mutable fields, not whole
+        instances) or a cap on box size.
+  - [ ] **Decide the Nuzlocke rule first.** Permadeath is the mode's whole point, and a PC is an
+        obvious dodge — box a Pokémon before a risky fight and it can't die. Options: no PC in
+        Nuzlocke at all, deposit-only (no retrieval mid-run), or boxed Pokémon still die when
+        the run wipes. `state.nuzlockeMode` already gates several features this way.
+  - [ ] Knock-on: `showSwapScreen` becomes "swap into the PC" rather than "discard", which also
+        softens the catch-with-full-team decision generally — a balance change worth a look,
+        since it makes catching strictly less costly.
+
 ### Known bugs & cleanups
 
 - [ ] **Shiny Pokémon get +20% to every base stat, but only in Gen 2 runs.** `createInstance`
