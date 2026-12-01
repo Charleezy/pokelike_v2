@@ -448,6 +448,14 @@ surfacing information that's already in the data, **without changing how battles
       1–2 digits, and substring matching made "25" return #025 plus #125, #225 and #250–259.
       No type filtering here by design: the Types tab covers that, and with only 18 types a
       type query returned a sprawl rather than an answer.
+- [x] **Elite Four preview on the league node.** Done. Gym nodes showed a full roster but the
+      league node showed only "Elite Four & <champion>" and nothing else, in every gen. Its five
+      members carry 30 Pokemon between them, so listing them the way a gym is listed would have
+      produced a tooltip several screens tall. It now summarises one row per member: name,
+      specialty type, team size and level band. Beaten members dim out with a tick and the next
+      one is highlighted, read from `state.eliteIndex`. Tot uses the lineup rolled into
+      `state.eliteLineup` at run start, so it shows its real mixed league rather than a generic
+      label. The title now names the actual champion in gen 1 too ("Elite Four & Gary").
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.
