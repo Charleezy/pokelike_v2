@@ -841,6 +841,8 @@ h1, h2, .pixel-font {
   transform: translate(-50%, calc(-100% - 12px));
 }
 #map-node-tooltip.visible { opacity: 1; }
+/* Flipped under the cursor when there isn't room above it. */
+#map-node-tooltip.below { transform: translate(-50%, 12px); }
 /* Structured node tooltip content (trainers / gym leaders) */
 #map-node-tooltip .tt-title { font-weight: bold; font-size: 10px; color: #ffd76b; margin-bottom: 5px; line-height: 1.5; }
 #map-node-tooltip .tt-sub { font-size: 9px; color: #d8d4c8; line-height: 1.7; }

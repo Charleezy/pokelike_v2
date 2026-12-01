@@ -307,12 +307,20 @@ function showTeamHoverCard(pokemon, anchorEl) {
   popup.style.display = 'block';
 
   const rect = anchorEl.getBoundingClientRect();
+  // Never taller than the viewport — the card grew when the evolution preview
+  // was added, and a tall one anchored near the top used to overflow off-screen
+  // with no way to read the bottom of it.
+  popup.style.maxHeight = (window.innerHeight - 16) + 'px';
+  popup.style.overflowY = 'auto';
+
   const popupW = popup.offsetWidth || 200;
   const popupH = popup.offsetHeight || 300;
 
   // Prefer below, fall back to above
   let top = rect.bottom + 6;
   if (top + popupH > window.innerHeight - 8) top = rect.top - popupH - 6;
+  // Clamp vertically: the flip above can still land off the top edge.
+  top = Math.max(8, Math.min(top, window.innerHeight - popupH - 8));
 
   // Clamp horizontally
   let left = rect.left;

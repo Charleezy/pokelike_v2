@@ -518,6 +518,22 @@ const _mapTooltip = (() => {
   // On touch devices the tooltip would sit under the finger — dock it as a
   // bottom sheet instead (isTouchUI lives in ui.js; loaded by runtime).
   const touch = () => typeof isTouchUI === 'function' && isTouchUI();
+  // Centred above the cursor by a CSS transform, so without bounds checking a
+  // tall tooltip (a six-Pokémon gym roster, say) runs off the top of the screen
+  // and loses its text. Flip it below the cursor when there's no room above,
+  // and keep it horizontally inside the viewport.
+  const place = (x, y) => {
+    el.style.maxHeight = (window.innerHeight - 16) + 'px';
+    el.style.overflowY = 'auto';
+    el.classList.remove('below');
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    const r = el.getBoundingClientRect();
+    if (r.top < 4) el.classList.add('below');
+    const half = r.width / 2;
+    const clampedX = Math.min(Math.max(x, half + 4), window.innerWidth - half - 4);
+    if (clampedX !== x) el.style.left = clampedX + 'px';
+  };
   return {
     show(label, x, y) {
       if (!document.getElementById('map-screen')?.classList.contains('active')) return;
@@ -526,22 +542,22 @@ const _mapTooltip = (() => {
       el.innerHTML = label;
       if (touch()) {
         el.classList.add('docked');
+        el.classList.remove('below');
         el.style.left = ''; el.style.top = '';
       } else {
         el.classList.remove('docked');
-        el.style.left = x + 'px';
-        el.style.top = y + 'px';
+        el.classList.add('visible'); // must be laid out before it can be measured
+        place(x, y);
       }
       el.classList.add('visible');
     },
     move(x, y) {
       if (!el || el.classList.contains('docked')) return;
-      el.style.left = x + 'px';
-      el.style.top = y + 'px';
+      place(x, y);
     },
     hide() {
       if (!el) el = document.getElementById('map-node-tooltip');
-      if (el) el.classList.remove('visible', 'docked');
+      if (el) el.classList.remove('visible', 'docked', 'below');
     },
   };
 })();
