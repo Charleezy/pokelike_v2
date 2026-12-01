@@ -197,6 +197,13 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       (`js/game.js:1297`), `showGbaDialog` (`js/ui.js:3314`), `showPerkDraft`
       (`js/game.js:2351`), `showStatBuffScreen` (`js/game.js:3959`), and `pickMoveToUpgrade`
       — which now only blocks on the usable-item/TM path, no longer on move tutor nodes.
+- [ ] ⚠️ **`showBranchingChoice` (`js/ui.js:4360`) is the nastiest one** and doesn't fit the
+      "defer it to the manual phase" plan. It's an unbounded `new Promise` with no timeout and
+      no auto-resolve, and it fires from the post-battle level-up sweep (`js/ui.js:4421`) — not
+      from a node the pather can decline to enter. So an Eevee hitting level 20 mid-auto-phase
+      stalls the loop dead, in the middle of a battle sequence, with no node boundary to pause
+      at. `_battleAuto` does not cover it. Fixing this needs the pre-set evolution preference in
+      the QoL backlog below, not a pathing rule.
 - [ ] Add a dedicated idle speed rather than fighting over `battleSpeedMultiplier`
       (`js/ui.js:3-6`), which is reassigned at `js/game.js:3005`, `3128`, `3149`, `3211`, `3222`.
 
@@ -385,6 +392,23 @@ surfacing information that's already in the data, **without changing how battles
         Verified latent, not live — all 11 entries in `BRANCHING_EVOLUTIONS` have uniform levels
         within their set, so nothing is mislabelled today. It would break the moment a branching
         line with differing levels is added.
+- [ ] **Pre-set which branching evolution a Pokémon should take.** Today the choice is made
+      *at* evolution time: `showBranchingChoice` (`js/ui.js:4360`) pops a card per option with
+      sprite, name and types, and waits. It does not silently pick the first. What's missing is
+      deciding ahead of time — "this Eevee becomes Umbreon when it hits 20".
+      This is the fix for the auto-play stall noted in Phase 3, so it's worth doing before
+      companion mode, not after.
+  - [ ] Store the preference on the Pokémon instance (e.g. `pokemon.evoChoice = speciesId`),
+        which rides along in `saveRun()` for free — but it's a `state` shape addition, so
+        optional-with-default per `AGENTS.md`.
+  - [ ] Set it from the team/party UI, where a Pokémon with a `BRANCHING_EVOLUTIONS` entry can
+        offer the same cards `showBranchingChoice` already builds. `js/game.js:1754` and
+        `js/game.js:1938` already test "does this species branch?", so the predicate exists.
+  - [ ] `showBranchingChoice` then resolves immediately when a valid preference is set, and only
+        prompts when it isn't. Decide the unset default for auto-play: first option, or pause
+        and ask during the next manual phase.
+  - [ ] Eviolite already blocks all evolutions (`js/ui.js:4415`, `js/game.js:2034`), so a
+        preference must not override it.
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.
