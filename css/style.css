@@ -2334,6 +2334,93 @@ body.dark-mode #badge-count-panel {
   border-color: #fff;
   color: #cc2222;
 }
+
+/* ---- Type chart tab ---- */
+/* The chart images are ~1850px wide tables, so this tab gets a wider box than
+   the dex grid; it still scrolls horizontally on narrow screens. */
+.dex-modal-box.types-dex-box {
+  max-width: min(1900px, 96vw);
+}
+/* #dex-grid-content carries .dex-grid (a 100px auto-fill grid) — neutralise it
+   here or the chart becomes a grid item one column wide. */
+.types-dex-box .dex-grid {
+  display: block;
+}
+.type-chart-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.type-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #550000;
+}
+.type-chart-pick {
+  border: 2px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 9px;
+  opacity: 0.55;
+  transition: opacity 0.1s, border-color 0.1s;
+}
+.type-chart-pick:hover { opacity: 1; }
+.type-chart-pick--active {
+  opacity: 1;
+  border-color: #fff;
+}
+.type-chart-view {
+  overflow-x: auto;
+}
+.type-chart-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 640px;
+  border-radius: 4px;
+}
+/* Generated breakdown — used for any type with no image yet. */
+.type-chart-generated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.type-chart-panel {
+  flex: 1 1 280px;
+  background: #0e0404;
+  border: 2px solid #550000;
+  padding: 8px;
+}
+.type-chart-panel-title {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  color: #ffd76b;
+  margin-bottom: 8px;
+}
+.type-chart-row {
+  display: flex;
+  gap: 6px;
+  padding: 4px 0;
+  border-top: 1px solid #330000;
+  align-items: baseline;
+}
+.type-chart-row-label {
+  flex: 0 0 110px;
+  font-size: 9px;
+  color: #d8d4c8;
+}
+.type-chart-row-chips {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.type-chart-none {
+  font-size: 9px;
+  color: #777;
+}
 .dex-tab[data-tab="shiny"].active {
   background: #ffe066;
   border-color: #ffe066;

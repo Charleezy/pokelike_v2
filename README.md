@@ -341,7 +341,21 @@ surfacing information that's already in the data, **without changing how battles
       (`js/data.js:3`, consumed at `js/data.js:30-31`). The Pokédex modal already exists with a
       tab system — `openPokedexModal(initialTab)` at `js/ui.js:4678`, opened from
       `index.html:88, 146, 154` — so this is a third tab, not a new screen. Clicking a type
-      shows its matchups.
+      shows its matchups. **Done** — see the notes below on what's still missing.
+  - [x] Built as a third tab (`⚔ Types`) on the existing Pokédex modal. The 18-type row across
+        the top is generated from `TYPE_CHART` keys, so it's the legend *and* the navigation —
+        clicking a chip swaps the chart. Built from the game's own types rather than a legend
+        image, so it can't list types the game doesn't have.
+  - [x] Types with no image yet fall back to a breakdown generated from `TYPE_CHART`
+        (`buildTypeChartFallback`), so every type works today and images progressively replace
+        the fallback as they land. No broken images.
+  - [x] The tab widens the modal to `min(1900px, 96vw)` and scrolls horizontally below that —
+        the charts are ~1850px wide tables and are illegible squeezed into the 580px dex box.
+  - [ ] **12 chart images still missing** in `types/`. Present: normal, fighting, flying,
+        poison, ground, bug. Needed: fire, water, electric, grass, ice, psychic, rock, ghost,
+        dragon, dark, steel, fairy. Filename is the lowercased type name + `.png`.
+  - [ ] `legend.png` is deliberately unused — Bulbapedia's type list includes **Stellar** and
+        **???**, neither of which exists in this game. The generated chip row replaces it.
       **One chart, 18 types — generational variants do not apply here.** Real Pokémon changed
       type matchups across generations (Bug was super-effective on Poison in gen 1, Dark/Steel
       arrived in gen 2, Fairy in gen 6), but this game doesn't model any of that: `TYPE_CHART`

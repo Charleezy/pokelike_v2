@@ -4675,6 +4675,84 @@ function openAchievementsModal() {
 
 // ---- Pokedex Modal ----
 
+// ---- Type chart tab ----
+
+// The 18 types the game actually has, straight from TYPE_CHART — deliberately
+// not a hardcoded list, so it can't drift from the engine.
+function getAllTypes() {
+  return typeof TYPE_CHART !== 'undefined' ? Object.keys(TYPE_CHART) : [];
+}
+
+// Fallback for a type with no chart image yet: build the same breakdown out of
+// TYPE_CHART. Always correct, always readable at any width.
+function buildTypeChartFallback(type) {
+  const types = getAllTypes();
+  const group = (pairs, mult) => pairs.filter(([, m]) => m === mult).map(([t]) => t);
+  const chips = list => list.length
+    ? list.map(t => `<span class="type-badge type-${t.toLowerCase()}">${t}</span>`).join('')
+    : '<span class="type-chart-none">None</span>';
+
+  const off = types.map(d => [d, TYPE_CHART[type]?.[d] ?? 1]);
+  const def = types.map(a => [a, TYPE_CHART[a]?.[type] ?? 1]);
+
+  const section = (title, rows) => `
+    <div class="type-chart-panel">
+      <div class="type-chart-panel-title">${title}</div>
+      ${rows.map(([label, list]) => `
+        <div class="type-chart-row">
+          <div class="type-chart-row-label">${label}</div>
+          <div class="type-chart-row-chips">${chips(list)}</div>
+        </div>`).join('')}
+    </div>`;
+
+  return `
+    <div class="type-chart-generated">
+      ${section(`Offensive — ${type} moves`, [
+        ['Super effective (×2)', group(off, 2)],
+        ['Not very effective (×½)', group(off, 0.5)],
+        ['No effect (×0)', group(off, 0)],
+      ])}
+      ${section(`Defensive — ${type} Pokémon`, [
+        ['Weak to (×2)', group(def, 2)],
+        ['Resists (×½)', group(def, 0.5)],
+        ['Immune to (×0)', group(def, 0)],
+      ])}
+    </div>`;
+}
+
+function renderTypeChartTab(selected) {
+  const types = getAllTypes();
+  const active = types.includes(selected) ? selected : types[0];
+  const legend = types.map(t =>
+    `<button class="type-chart-pick type-badge type-${t.toLowerCase()}${t === active ? ' type-chart-pick--active' : ''}" data-type="${t}">${t}</button>`
+  ).join('');
+
+  return `
+    <div class="type-chart-tab">
+      <div class="type-chart-legend">${legend}</div>
+      <div class="type-chart-view" id="type-chart-view">
+        <img class="type-chart-img" src="types/${active.toLowerCase()}.png" alt="${active} type matchups">
+        <div class="type-chart-fallback" style="display:none;">${buildTypeChartFallback(active)}</div>
+      </div>
+    </div>`;
+}
+
+// The chart images are wide tables; if one is missing (not every type has one
+// yet) swap in the generated breakdown rather than showing a broken image.
+function wireTypeChartView(container) {
+  const img = container.querySelector('.type-chart-img');
+  const fallback = container.querySelector('.type-chart-fallback');
+  if (!img || !fallback) return;
+  // .type-chart-img sets display:block, which beats the [hidden] UA rule —
+  // swap display directly or the broken-image alt text stays on screen.
+  const useFallback = () => {
+    img.style.display = 'none';
+    fallback.style.display = '';
+  };
+  img.addEventListener('error', useFallback, { once: true });
+  if (img.complete && img.naturalWidth === 0) useFallback();
+}
+
 async function openPokedexModal(initialTab = 'normal') {
   const existing = document.getElementById('pokedex-modal');
   if (existing) { existing.remove(); return; }
@@ -4790,11 +4868,12 @@ async function openPokedexModal(initialTab = 'normal') {
         <div class="dex-tabs">
           <button class="dex-tab" data-tab="normal">📖 Pokédex</button>
           <button class="dex-tab" data-tab="shiny">✨ Shiny</button>
+          <button class="dex-tab" data-tab="types">⚔ Types</button>
         </div>
         <span class="dex-counts" id="dex-count-label"></span>
         <button class="ach-modal-close" onclick="document.getElementById('pokedex-modal').remove()">✕</button>
       </div>
-      <div style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
+      <div id="dex-progress-block" style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
         <div style="display:flex;align-items:center;gap:8px;">
           <div style="flex:1;background:#2a0010;height:26px;overflow:hidden;position:relative;border:2px solid #550000;">
             <div id="dex-progress-bar" style="height:100%;background:repeating-linear-gradient(60deg,#cc1111 0px,#cc1111 16px,#ee3333 16px,#ee3333 32px);transition:width 0.3s;width:0%"></div>
@@ -4812,9 +4891,30 @@ async function openPokedexModal(initialTab = 'normal') {
       <div class="dex-grid" id="dex-grid-content"></div>
     </div>`;
 
+  function showTypeChart(selected) {
+    const content = document.getElementById('dex-grid-content');
+    content.innerHTML = renderTypeChartTab(selected);
+    wireTypeChartView(content);
+    content.querySelectorAll('.type-chart-pick').forEach(btn =>
+      btn.addEventListener('click', () => showTypeChart(btn.dataset.type)));
+  }
+
   function switchTab(tab) {
     modal.querySelectorAll('.dex-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    modal.querySelector('.dex-modal-box').classList.toggle('shiny-dex-box', tab === 'shiny');
+    const box = modal.querySelector('.dex-modal-box');
+    box.classList.toggle('shiny-dex-box', tab === 'shiny');
+    // The type chart is a reference page, not a collection: no caught-counts,
+    // no progress bars, and it gets a wider box because the charts are wide.
+    box.classList.toggle('types-dex-box', tab === 'types');
+    // Inline display:flex on that block beats the [hidden] UA rule, so set
+    // display directly rather than toggling the attribute.
+    document.getElementById('dex-progress-block').style.display = (tab === 'types') ? 'none' : 'flex';
+    if (tab === 'types') {
+      document.getElementById('dex-count-label').textContent = '';
+      modal.onclick = null;
+      showTypeChart(getAllTypes()[0]);
+      return;
+    }
     const { grid, count } = tab === 'shiny' ? buildShinyGrid() : buildNormalGrid();
     document.getElementById('dex-grid-content').innerHTML = grid;
 
