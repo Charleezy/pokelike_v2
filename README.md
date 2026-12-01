@@ -375,21 +375,29 @@ surfacing information that's already in the data, **without changing how battles
       existing `.type-badge type-<name>` classes. Row height is unchanged (the chips fit beside
       the 30px sprite), and a species the pokedex bundle doesn't cover renders no chips rather
       than breaking the row.
-- [ ] **Hover to see ordinary trainers' teams.** Today trainer nodes show only a specialty
-      string from `TRAINER_SPECIALTIES` / `TRAINER_SPECIALTIES_GEN2` (`js/map.js:1148-1151`),
-      not an actual team.
-      ⚠️ This one is not free, and it collides with "don't change how battles play out":
-      trainer teams are rolled **at battle time** inside `doTrainerNode` (`js/game.js:2559`,
-      pool dedupe → evolution-chain collapse → `rng()` shuffle around `js/game.js:2598`).
-      Generating a team early to display it would consume rng and shift the whole run's stream.
-      Two ways out:
-  - [ ] Roll the team from a **separate seeded rng keyed off the node id**, leaving the main
-        stream untouched. `js/endless.js` already does exactly this with its own `seededRng`, so
-        the pattern is established. This is the option that preserves current balance exactly.
-  - [ ] Or roll at map-generation time and persist it on the node (alongside the existing
-        `node.trainerSprite`). Deterministic and hover becomes a plain data read, but it changes
-        rng ordering once — a one-time balance shift — and adds a `state` field, so it needs the
-        additive-with-defaults treatment that `AGENTS.md` calls for.
+- [x] **Hover to see ordinary trainers' teams.** Done. Trainer nodes used to show only a
+      specialty blurb from `TRAINER_SPECIALTIES`; they now show the actual roster — sprite,
+      name, type chips and level per Pokémon, same layout as the gym leader tooltip.
+      Took the node-keyed seeded rng option. `planTrainerTeam` (`js/game.js`) derives the roster
+      from `seededRng(nodeSeed(node))` — the run seed hashed with the node id — and caches it on
+      `node.trainerPlan`, which `saveRun` carries since nodes live inside `state.map`. Both the
+      hover and `doTrainerNode` read that one plan, so the preview can never disagree with the
+      fight, and a reload keeps the same roster.
+  - [x] `getLevelForNode` now takes an optional rng (`getLevelForNode(node, rnd = rng)`). It
+        draws a level in gen 1 / Tot / Tower, so without this the preview would both consume the
+        run's stream *and* show a level the battle then re-rolled differently. Every other
+        caller is unchanged.
+  - [x] Verified the main rng stream is untouched by previewing, in both the gen 1 (rng-rolled
+        level) and gen 2 (deterministic level) paths: seed, draw three, re-seed, plan and render
+        several tooltips, draw three again — identical.
+  - [ ] Correction to the earlier note here: this preserves the rng *stream* exactly, so
+        everything else in a run is unaffected — but it does not preserve the old rosters and
+        levels, which now come from the node stream instead of the run stream. Same
+        distribution, different specific values. Unavoidable for any version of this feature.
+  - [ ] The rare archetype with no species pool still falls back to the specialty blurb: that
+        path rolls from the async encounter tables (`getCatchChoices`) and isn't previewable
+        synchronously. All 15 current archetypes have pools, so this is effectively unreachable
+        today.
 - [x] **Types on the evolution chain in the Pokédex.** Done. The chain itself already existed —
       `buildEvoChain` (`js/data.js:1215`) walks back to the base species and returns a recursive
       `evolvesInto` tree, and `renderEvoNode` (`js/ui.js`) draws it with levels and
