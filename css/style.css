@@ -2357,10 +2357,10 @@ body.dark-mode #badge-count-panel {
 }
 
 /* ---- Type chart tab ---- */
-/* The chart images are ~1850px wide tables, so this tab gets a wider box than
-   the dex grid; it still scrolls horizontally on narrow screens. */
+/* Slightly wider than the dex grid so the offensive and defensive panels sit
+   side by side; they stack on their own below that. */
 .dex-modal-box.types-dex-box {
-  max-width: min(1900px, 96vw);
+  max-width: min(900px, 96vw);
 }
 /* #dex-grid-content carries .dex-grid (a 100px auto-fill grid) — neutralise it
    here or the chart becomes a grid item one column wide. */
@@ -2392,18 +2392,7 @@ body.dark-mode #badge-count-panel {
   opacity: 1;
   border-color: #fff;
 }
-.type-chart-view {
-  overflow-x: auto;
-}
-.type-chart-img {
-  display: block;
-  width: 100%;
-  height: auto;
-  min-width: 640px;
-  border-radius: 4px;
-}
-/* Generated breakdown — used for any type with no image yet. */
-.type-chart-generated {
+.type-chart-panels {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;

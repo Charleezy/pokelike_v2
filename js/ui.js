@@ -4787,9 +4787,10 @@ function getAllTypes() {
   return typeof TYPE_CHART !== 'undefined' ? Object.keys(TYPE_CHART) : [];
 }
 
-// Fallback for a type with no chart image yet: build the same breakdown out of
-// TYPE_CHART. Always correct, always readable at any width.
-function buildTypeChartFallback(type) {
+// Build a type's offensive and defensive breakdown straight out of TYPE_CHART.
+// Generated rather than drawn so it can never disagree with the battle engine,
+// and so it reflows at any width.
+function buildTypeChartPanels(type) {
   const types = getAllTypes();
   const group = (pairs, mult) => pairs.filter(([, m]) => m === mult).map(([t]) => t);
   const chips = list => list.length
@@ -4810,7 +4811,7 @@ function buildTypeChartFallback(type) {
     </div>`;
 
   return `
-    <div class="type-chart-generated">
+    <div class="type-chart-panels">
       ${section(`Offensive — ${type} moves`, [
         ['Super effective (×2)', group(off, 2)],
         ['Not very effective (×½)', group(off, 0.5)],
@@ -4834,27 +4835,8 @@ function renderTypeChartTab(selected) {
   return `
     <div class="type-chart-tab">
       <div class="type-chart-legend">${legend}</div>
-      <div class="type-chart-view" id="type-chart-view">
-        <img class="type-chart-img" src="types/${active.toLowerCase()}.png" alt="${active} type matchups">
-        <div class="type-chart-fallback" style="display:none;">${buildTypeChartFallback(active)}</div>
-      </div>
+      <div class="type-chart-view">${buildTypeChartPanels(active)}</div>
     </div>`;
-}
-
-// The chart images are wide tables; if one is missing (not every type has one
-// yet) swap in the generated breakdown rather than showing a broken image.
-function wireTypeChartView(container) {
-  const img = container.querySelector('.type-chart-img');
-  const fallback = container.querySelector('.type-chart-fallback');
-  if (!img || !fallback) return;
-  // .type-chart-img sets display:block, which beats the [hidden] UA rule —
-  // swap display directly or the broken-image alt text stays on screen.
-  const useFallback = () => {
-    img.style.display = 'none';
-    fallback.style.display = '';
-  };
-  img.addEventListener('error', useFallback, { once: true });
-  if (img.complete && img.naturalWidth === 0) useFallback();
 }
 
 async function openPokedexModal(initialTab = 'normal') {
@@ -4998,7 +4980,6 @@ async function openPokedexModal(initialTab = 'normal') {
   function showTypeChart(selected) {
     const content = document.getElementById('dex-grid-content');
     content.innerHTML = renderTypeChartTab(selected);
-    wireTypeChartView(content);
     content.querySelectorAll('.type-chart-pick').forEach(btn =>
       btn.addEventListener('click', () => showTypeChart(btn.dataset.type)));
   }
