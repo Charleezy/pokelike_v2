@@ -467,6 +467,34 @@ surfacing information that's already in the data, **without changing how battles
 
 ### Bigger features
 
+- [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream
+      game is reportedly a 200–400 run grind for a single regional win. That is not the goal
+      here, so difficulty knobs are being turned deliberately rather than preserved.
+      Healing is the sharpest one, and it's scarce for a measurable reason:
+  - [ ] **Item nodes shuffle healing in with equipment, unweighted.** `doItemNode`
+        (`js/game.js:1756-1792`) builds `[...heldAvailable, ...usableAvailable]`, Fisher-Yates
+        shuffles it and takes 3 (4 with the Treasure Eye perk). `ITEM_POOL` has **37** held
+        items against at most **6** usables, so any specific consumable is roughly a **3/38 ≈ 8%**
+        offer per item node. Healing is also conditionally in the pool at all — `full_restore`
+        only when someone is damaged, `max_revive` only when someone is fainted — so the moment
+        you most need one, it's still an 8% roll.
+  - [ ] **Pokémon Centers are never rolled.** `pokecenter` is weight **0 on every layer** of both
+        `NODE_WEIGHTS` and `GEN2_NODE_WEIGHTS`. They exist only as two forced placements per map
+        — one mid-map, one on the last content layer (`js/map.js:169-176`). So per map the
+        healing is: the arrival full-heal, a mid-map centre, a pre-boss centre, and whatever
+        consumables happened to drop.
+  - [ ] **A shop is the better fix than drop weights.** Weighting consumables up makes healing
+        more likely; a shop makes it *choosable*, which is the actual problem — you want the
+        potion on the node where you're hurt, not on a lucky roll three nodes earlier. It also
+        gives a currency a reason to exist, which matters if habitium ever funds anything on the
+        World of Real Life side (see Phase 6).
+  - [ ] Open questions if this gets built: what currency (a new run-local one, or habitium
+        spent through `claim-boss-loot`?), where shops appear (their own node type, or attached
+        to Pokémon Centers?), and whether they sell held items too or consumables only.
+  - [ ] Note the league is already covered — all five battles happen inside the boss node, so no
+        map-level healing could ever reach them. That's why they got an explicit full-heal rather
+        than a pacing tweak.
+
 - [ ] **Bill's PC — store and retrieve Pokémon.** Today a full team makes catching destructive:
       `showSwapScreen` (`js/game.js:1620`) asks which member to replace, and the replaced one is
       **gone permanently** — `state.team.splice(idx, 1, newPoke)`, with only its held item
