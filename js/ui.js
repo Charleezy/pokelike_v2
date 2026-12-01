@@ -5004,7 +5004,7 @@ async function openPokedexModal(initialTab = 'normal') {
       </div>
       <div id="dex-progress-block" style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
         <input id="dex-search" class="dex-search" type="search" autocomplete="off" spellcheck="false"
-               placeholder="Search name, #number or type…" aria-label="Search the Pokédex">
+               placeholder="Search name or type (3+ letters), or #number…" aria-label="Search the Pokédex">
         <div style="display:flex;align-items:center;gap:8px;">
           <div style="flex:1;background:#2a0010;height:26px;overflow:hidden;position:relative;border:2px solid #550000;">
             <div id="dex-progress-bar" style="height:100%;background:repeating-linear-gradient(60deg,#cc1111 0px,#cc1111 16px,#ee3333 16px,#ee3333 32px);transition:width 0.3s;width:0%"></div>
@@ -5031,6 +5031,12 @@ async function openPokedexModal(initialTab = 'normal') {
     const content = document.getElementById('dex-grid-content');
     if (!input || !content) return;
     const q = input.value.trim().toLowerCase().replace(/^#/, '');
+    const numericQuery = /^\d+$/.test(q);
+    // Don't filter until there's enough to go on: one or two letters match
+    // hundreds of species and just make the grid thrash while you type. A dex
+    // number is exempt — most of them are only one or two digits.
+    const DEX_SEARCH_MIN = 3;
+    const active = q.length > 0 && (numericQuery || q.length >= DEX_SEARCH_MIN);
     const children = [...content.children];
 
     let shown = 0;
@@ -5040,21 +5046,20 @@ async function openPokedexModal(initialTab = 'normal') {
     for (let i = children.length - 1; i >= 0; i--) {
       const el = children[i];
       if (el.classList.contains('dex-gen-header')) {
-        el.style.display = (!q || anySinceHeader) ? '' : 'none';
+        el.style.display = (!active || anySinceHeader) ? '' : 'none';
         anySinceHeader = false;
         continue;
       }
       if (!el.classList.contains('dex-card')) continue;
       const id = parseInt(el.querySelector('.dex-num')?.textContent.replace('#', ''), 10);
-      let match = !q;
+      let match = !active;
       if (!match && id) {
         const name = (typeof getSpeciesName === 'function' ? getSpeciesName(id) : '').toLowerCase();
         const types = (typeof getSpeciesTypes === 'function' ? getSpeciesTypes(id) : [])
           .map(t => String(t).toLowerCase());
         // A purely numeric query is an exact dex number — substring matching
         // there turned "25" into #025 plus #125, #225 and all of #250-259.
-        const numeric = /^\d+$/.test(q);
-        match = numeric
+        match = numericQuery
           ? id === parseInt(q, 10)
           : (name.includes(q) || types.some(t => t.startsWith(q)));
       }
@@ -5063,7 +5068,7 @@ async function openPokedexModal(initialTab = 'normal') {
     }
 
     let empty = document.getElementById('dex-no-matches');
-    if (q && shown === 0) {
+    if (active && shown === 0) {
       if (!empty) {
         empty = document.createElement('div');
         empty.id = 'dex-no-matches';

@@ -443,8 +443,10 @@ surfacing information that's already in the data, **without changing how battles
       own picker). Gen headers hide when nothing under them survives, and an empty result says
       so. Name and type match whether or not a species is caught — the card still renders as
       "???", so it answers "have I caught this yet?" without turning the grid into a spoiler
-      list. A purely numeric query is an exact match: substring matching made "25" return #025
-      plus #125, #225 and all of #250–259.
+      list. Name and type searches wait for **3 characters** so one or two letters don't thrash
+      the whole grid; the shortest type name ("ice") is exactly 3. A numeric query is exempt from
+      that minimum and is an **exact** dex number — most numbers are 1–2 digits, and substring
+      matching made "25" return #025 plus #125, #225 and all of #250–259.
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.
