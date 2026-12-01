@@ -431,6 +431,23 @@ surfacing information that's already in the data, **without changing how battles
 
 ### Known bugs & cleanups
 
+- [ ] **Shiny Pokémon get +20% to every base stat, but only in Gen 2 runs.** `createInstance`
+      (`js/data.js:1521-1523`) multiplies every base stat by 1.2 when the Pokémon is shiny and
+      `state.gen2Mode` is set. It's applied at creation, so it's baked into max HP too, and it
+      applies to any shiny created during the run, not just the starter. Two problems:
+  - [ ] **The gating is almost certainly unintended.** `gen2Mode = gen === '2'` exactly
+        (`js/game.js:332`), so gens 1, 3, 4, 5 and Tot get nothing. Gens 3–5 were added after
+        this code, and nothing suggests the asymmetry was revisited. Decide: extend it to every
+        gen, or drop it so shinies stay cosmetic in the campaign. Note `gen2Mode` is also the
+        legacy save-compat flag, so keying a balance effect off it is fragile regardless —
+        if it stays, it should read `getRunGen()`.
+  - [ ] **It's undocumented.** No mention of a shiny stat bonus anywhere in `js/rules.js`, in
+        either the player-facing rules or `window.POKELIKE_RULES`. Whatever is decided above,
+        `rules.js` needs a line — the Battle Tower's "shinies count double toward trait tiers"
+        is documented at `js/rules.js:297`, so this is the odd one out.
+- [ ] **`state.starterWasShiny` is dead.** Written at `js/game.js:639`, read nowhere. Either
+      wire it up or delete it.
+
 - [x] **Move tutors upgrade every move, not one.** Done. Inherited from the game this was
       cloned from, where a Pokémon had a single move so "upgrade the move" was a non-choice;
       here a Pokémon gets one move per type, so dual-types were silently getting half a tutor.
