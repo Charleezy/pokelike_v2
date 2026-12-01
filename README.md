@@ -456,10 +456,9 @@ surfacing information that's already in the data, **without changing how battles
         gen, or drop it so shinies stay cosmetic in the campaign. Note `gen2Mode` is also the
         legacy save-compat flag, so keying a balance effect off it is fragile regardless —
         if it stays, it should read `getRunGen()`.
-  - [ ] **It's undocumented.** No mention of a shiny stat bonus anywhere in `js/rules.js`, in
-        either the player-facing rules or `window.POKELIKE_RULES`. Whatever is decided above,
-        `rules.js` needs a line — the Battle Tower's "shinies count double toward trait tiers"
-        is documented at `js/rules.js:297`, so this is the odd one out.
+  - [x] **Documented.** `js/rules.js` now describes it in both surfaces — `stats_model` in the
+        spec and the Team & XP guide section — including that it is Gen II only. If the gating
+        above changes, that wording has to change with it.
 - [ ] **`state.starterWasShiny` is dead.** Written at `js/game.js:639`, read nowhere. Either
       wire it up or delete it.
 
