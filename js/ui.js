@@ -121,6 +121,48 @@ function renderHpBar(current, max) {
           <span class="hp-text">${Math.max(0,current)}/${max}</span>`;
 }
 
+// "What does this become, and when?" — shown on every Pokémon card, so it
+// covers the team hover card, starter pick, catch offers, trades and swaps.
+// All data is local (EVOLUTIONS / BRANCHING_EVOLUTIONS + the pokedex bundle),
+// so this never touches the network. Returns '' for a final-stage Pokémon.
+function renderEvoPreview(pokemon) {
+  if (typeof EVOLUTIONS === 'undefined') return '';
+  const id = pokemon.speciesId;
+  const branches = (typeof BRANCHING_EVOLUTIONS !== 'undefined' && BRANCHING_EVOLUTIONS[id]) || null;
+  const linear = EVOLUTIONS[id];
+  if (!branches && (!linear || linear.into === id)) return '';
+
+  const planned = branches && branches.find(b => b.into === pokemon.evoChoice);
+  const targets = planned ? [planned] : (branches || [linear]);
+  const level = (branches ? branches[0]?.level : linear.level);
+  const blocked = pokemon.heldItem?.id === 'eviolite';
+
+  const shown = targets.slice(0, 3);
+  const extra = targets.length - shown.length;
+  const entries = shown.map(t => {
+    const types = typeof getSpeciesTypes === 'function' ? getSpeciesTypes(t.into) : [];
+    const chips = types.map(ty =>
+      `<span class="type-badge type-${String(ty).toLowerCase()}">${ty}</span>`).join('');
+    const sprite = pokemon.isShiny
+      ? `sprites/pokemon/shiny/${t.into}.png`
+      : `sprites/pokemon/${t.into}.png`;
+    return `<span class="poke-evo-target">
+        <img src="${sprite}" alt="" onerror="this.style.display='none'">
+        <span class="poke-evo-name">${t.name || (typeof getSpeciesName === 'function' ? getSpeciesName(t.into) : '')}</span>
+        ${chips}
+      </span>`;
+  }).join('');
+
+  const headline = blocked
+    ? 'Eviolite blocks evolution'
+    : `Evolves at Lv${level}${planned ? ' ★ planned' : ''}${(branches && !planned) ? ` — ${targets.length} options` : ''}`;
+
+  return `<div class="poke-evo">
+    <div class="poke-evo-label${blocked ? ' poke-evo-label--blocked' : ''}">${headline}</div>
+    <div class="poke-evo-targets">${entries}${extra > 0 ? `<span class="poke-evo-more">+${extra}</span>` : ''}</div>
+  </div>`;
+}
+
 function renderPokemonCard(pokemon, onClick, selected, dexCaught = false, hofStarterBadge = false) {
   const pct = pokemon.currentHp / pokemon.maxHp;
   const typeHtml = (pokemon.types || ['???']).map(t =>
@@ -144,6 +186,7 @@ function renderPokemonCard(pokemon, onClick, selected, dexCaught = false, hofSta
     <div class="poke-name">${pokemon.nickname || pokemon.name}</div>
     <div class="poke-level">Lv. ${pokemon.level}</div>
     <div class="poke-types">${typeHtml}</div>
+    ${renderEvoPreview(pokemon)}
     <div class="poke-stats-bars">${((() => {
       const isSpecialAttacker = (pokemon.baseStats?.special ?? 0) >= (pokemon.baseStats?.atk ?? 0);
       const hiddenAttackStat = isSpecialAttacker ? 'atk' : 'special';
