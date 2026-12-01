@@ -330,14 +330,25 @@ surfacing information that's already in the data, **without changing how battles
       (`js/data.js:3`, consumed at `js/data.js:30-31`). The Pokédex modal already exists with a
       tab system — `openPokedexModal(initialTab)` at `js/ui.js:4678`, opened from
       `index.html:88, 146, 154` — so this is a third tab, not a new screen. Clicking a type
-      shows its matchups. **18 types** — the chart stays modern (Steel and Fairy included) even
-      in gen 1–2 runs, per `AGENTS.md`.
+      shows its matchups.
+      **One chart, 18 types — generational variants do not apply here.** Real Pokémon changed
+      type matchups across generations (Bug was super-effective on Poison in gen 1, Dark/Steel
+      arrived in gen 2, Fairy in gen 6), but this game doesn't model any of that: `TYPE_CHART`
+      is a single hardcoded modern matrix with only three references in the whole codebase (its
+      definition, `getTypeEffectiveness` at `js/data.js:30-31`, and a starter check at
+      `js/game.js:1059`), and `data/pokedex-mods.json` carries **stats only**, no type data. So
+      a gen 1 campaign uses Fairy and Steel matchups too, and one set of 18 covers every
+      campaign. Spot-checked against Bulbapedia's Bug page: every cell matches, including
+      Bug → Poison at ×0.5. Bulbapedia's main tables are correct for us; its per-generation
+      footnotes describe behaviour this game deliberately doesn't implement, so they'd mislead.
       Open: 18 hand-made images, or a grid generated from `TYPE_CHART` at render time? Generated
-      is less work and can't drift from the data; static images allow nicer art.
-- [ ] **Types on the boss hover.** `getNodeLabel` (`js/map.js:1102`) already builds a full team
-      tooltip for boss nodes — sprite, name, held item, level per `.tt-poke-row` — and just
-      omits types. The species data has them, and `openDexDetailModal` (`js/ui.js:4874`) already
-      takes a `types` argument, so there's a rendering precedent to match.
+      is less work and can't drift from the engine; static images allow nicer art.
+- [x] **Types on the boss hover.** Done. `getNodeLabel` (`js/map.js`) already built a team
+      tooltip with sprite, name, held item and level; each row now stacks type chips under the
+      name via a `typeBadgesHtml(speciesId)` helper reading `getSpeciesTypes`, styled with the
+      existing `.type-badge type-<name>` classes. Row height is unchanged (the chips fit beside
+      the 30px sprite), and a species the pokedex bundle doesn't cover renders no chips rather
+      than breaking the row.
 - [ ] **Hover to see ordinary trainers' teams.** Today trainer nodes show only a specialty
       string from `TRAINER_SPECIALTIES` / `TRAINER_SPECIALTIES_GEN2` (`js/map.js:1148-1151`),
       not an actual team.

@@ -1099,6 +1099,19 @@ function getSilverHoverLabel() {
          teamHtml;
 }
 
+// Type chips for a tooltip team row. Types are always the modern 18-type set,
+// even in older-gen runs, so there's no era lookup here. Returns '' when the
+// pokedex bundle hasn't loaded or the species isn't in it (form slugs), so the
+// row degrades to name + level rather than breaking.
+function typeBadgesHtml(speciesId) {
+  const types = typeof getSpeciesTypes === 'function' ? getSpeciesTypes(speciesId) : [];
+  if (!types || !types.length) return '';
+  const chips = types
+    .map(t => `<span class="type-badge type-${String(t).toLowerCase()}">${t}</span>`)
+    .join('');
+  return `<span class="tt-poke-types">${chips}</span>`;
+}
+
 function getNodeLabel(node) {
   if (node.visited) return 'Visited';
   if (node.type === NODE_TYPES.BOSS) {
@@ -1119,7 +1132,10 @@ function getNodeLabel(node) {
       const teamHtml = leader.team.map(p => `
         <div class="tt-poke-row">
           <img class="tt-poke-sprite" src="sprites/pokemon/${p.speciesId}.png" onerror="this.style.visibility='hidden'">
-          <span class="tt-poke-name">${p.name}</span>
+          <div class="tt-poke-info">
+            <span class="tt-poke-name">${p.name}</span>
+            ${typeBadgesHtml(p.speciesId)}
+          </div>
           ${p.heldItem && typeof itemIconHtml === 'function' ? `<span class="tt-poke-item">${itemIconHtml(p.heldItem, 16)}</span>` : ''}
           <span class="tt-poke-lv">Lv${p.level}</span>
         </div>`).join('');
