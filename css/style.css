@@ -796,6 +796,8 @@ h1, h2, .pixel-font {
   transform: translate(-50%, calc(-100% - 12px));
 }
 #item-tooltip.visible { opacity: 1; }
+/* Flipped under the cursor when there isn't room above it. */
+#item-tooltip.below { transform: translate(-50%, 12px); }
 
 #trait-tooltip {
   position: fixed;
@@ -1609,15 +1611,6 @@ body.dark-mode #badge-count-panel {
     overflow-y: auto;
   }
 
-  /* Sits under the item panel in the right-hand sidebar. */
-  .map-panel-perks {
-    order: 4;
-    flex: 0 0 auto;
-    width: fit-content;
-    align-self: start;
-    max-height: calc(100dvh - 32px);
-    overflow-y: auto;
-  }
 
   #endless-region-panel {
     order: 4;
@@ -3326,6 +3319,13 @@ body.dark-mode .btn-primary:disabled { box-shadow: 3px 3px 0 0 #000; }
 
 /* ── Endless Trait Panel (map screen) ──────────────────────────────────────── */
 
+/* Lives inside the ITEMS box, stacked underneath the bag — keeps it clear of
+   the top of the viewport, where its hover tooltips were being clipped. */
+.map-panel-perks {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
 #perk-bar { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 .perk-badge {
   background: var(--bg3);

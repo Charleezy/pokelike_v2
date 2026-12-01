@@ -25,13 +25,23 @@ const _itemTooltip = (() => {
       if (isTouchUI()) {
         t.classList.add('docked');
         t.style.left = ''; t.style.top = '';
-      } else {
-        t.classList.remove('docked');
-        t.style.left = x + 'px'; t.style.top = y + 'px';
+        t.classList.add('visible');
+        return;
       }
+      t.classList.remove('docked', 'below');
+      t.style.left = x + 'px'; t.style.top = y + 'px';
       t.classList.add('visible');
+      // The tooltip is centred above the cursor by a CSS transform, so near an
+      // edge it used to run off-screen and lose its text. Measure and correct:
+      // flip below the cursor when it would overflow the top, and keep it
+      // horizontally inside the viewport.
+      const r = t.getBoundingClientRect();
+      if (r.top < 4) t.classList.add('below');
+      const half = r.width / 2;
+      const clampedX = Math.min(Math.max(x, half + 4), window.innerWidth - half - 4);
+      if (clampedX !== x) t.style.left = clampedX + 'px';
     },
-    hide() { const t = get(); if (t) t.classList.remove('visible', 'docked'); },
+    hide() { const t = get(); if (t) t.classList.remove('visible', 'docked', 'below'); },
   };
 })();
 
