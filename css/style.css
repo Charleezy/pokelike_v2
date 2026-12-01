@@ -1637,19 +1637,30 @@ body.dark-mode #badge-count-panel {
 
 }
 
+/* `zoom` scales the rendered box AFTER the element's own lengths are resolved,
+   so a panel capped at 100dvh renders `zoom` times taller than the screen and
+   its overflow container hangs off the bottom — the last team slot gets cut off
+   and scrolling can't reach it, because the scroller itself is off-screen.
+   Divide the cap by the same factor at each step. */
 @media (min-width: 1200px) {
   .map-panel-left, .map-panel-right,
   #endless-trait-panel, #endless-region-panel { zoom: 1.25; }
+  .map-panel-left, .map-panel-right { max-height: calc((100dvh - 32px) / 1.25); }
+  #endless-trait-panel, #endless-region-panel { max-height: calc((100vh - 32px) / 1.25); }
 }
 
 @media (min-width: 1600px) {
   .map-panel-left, .map-panel-right,
   #endless-trait-panel, #endless-region-panel { zoom: 1.5; }
+  .map-panel-left, .map-panel-right { max-height: calc((100dvh - 32px) / 1.5); }
+  #endless-trait-panel, #endless-region-panel { max-height: calc((100vh - 32px) / 1.5); }
 }
 
 @media (min-width: 2100px) {
   .map-panel-left, .map-panel-right,
   #endless-trait-panel, #endless-region-panel { zoom: 1.8; }
+  .map-panel-left, .map-panel-right { max-height: calc((100dvh - 32px) / 1.8); }
+  #endless-trait-panel, #endless-region-panel { max-height: calc((100vh - 32px) / 1.8); }
 }
 
 /* ---- Battle Animations ---- */
