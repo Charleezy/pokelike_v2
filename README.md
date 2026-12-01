@@ -5,7 +5,8 @@ A Pokémon roguelike, forked from https://pokelike.xyz/ to play and modify local
 Being adapted into a **transparent desktop companion** that idles in the corner of the screen
 while I work, on a pomodoro cadence, wired to **World of Real Life**
 (`C:\dev\gaming\habit-gate-rpg`). See
-[Companion mode roadmap](#companion-mode-roadmap-planned-not-built) — none of it is built yet.
+[Companion mode roadmap](#companion-mode-roadmap-planned-not-built) — none of it is built yet —
+and [Battle info & QoL backlog](#battle-info--qol-backlog) for the smaller, independent items.
 
 **▶ Upstream's demo (not this fork): https://pcasaspere.github.io/pokelike_v2/**
 
@@ -68,16 +69,17 @@ Line references were accurate at `22bba93`; re-grep the symbol if they drift.
 
 ### Phase 1 — desktop shell (Tauri 2)
 
-Don't build this from scratch. `habit-gate-rpg\paperclip-maximizer` is already a transparent,
-always-on-top Tauri 2 companion game wired to World of Real Life — copy its shell.
+Tauri 2 to match the rest of the World of Real Life ecosystem, but **written fresh**. There is a
+prior companion-game shell in that workspace (`paperclip-maximizer`); its code is not a model to
+follow and shouldn't be copied. The look here comes from this game's own pixel UI and sprite
+assets, which is the whole advantage of starting from an existing game.
 
-- [ ] Scaffold Tauri 2 around the existing static files. Window config to crib:
-      `paperclip-maximizer\src-tauri\tauri.conf.json:12-25` — `decorations:false`,
-      `alwaysOnTop:true`, `skipTaskbar:true`, `transparent:true`, `resizable:false`.
-- [ ] Dock to the taskbar-excluded work area: `paperclip-maximizer\src-tauri\src\lib.rs:80-117`
-      (`position_dock`, via Win32 `GetMonitorInfoW`), plus re-dock on monitor change at
-      `lib.rs:140-156`.
-- [ ] Global hotkey to show/hide (`lib.rs:122-133`) and a tray menu (`lib.rs:166-180`).
+- [ ] Scaffold Tauri 2 around the existing static files. Window flags needed:
+      `decorations:false`, `alwaysOnTop:true`, `skipTaskbar:true`, `transparent:true`,
+      `resizable:false`.
+- [ ] Dock to the taskbar-excluded work area (Win32 `GetMonitorInfoW` → `rcWork`, not
+      `rcMonitor`), and re-dock on monitor/resolution change.
+- [ ] Global hotkey to show/hide, plus a tray menu.
 - [ ] **Click-through is net-new work** — nothing in the habit-gate-rpg workspace uses it. Needs
       `window.set_ignore_cursor_events(true)` plus `core:window:allow-set-ignore-cursor-events`
       in a `src-tauri\capabilities\*.json`.
@@ -152,17 +154,22 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       funnels through it. Guard re-entry with the existing `_nodeClickBusy` (`js/game.js:789`),
       and note `showMapScreen` also fires from `startMap` (`js/game.js:681`) and the deadlock
       retreat (`js/game.js:3177`).
-- [ ] Decide the pathing policy: prefer trainers for XP? Pokécenters at low HP? Skip
-      catch/item nodes during the auto phase and save them for the input window?
-- [ ] **Non-awaiting nodes are the real blocker.** `doItemNode`, `doCatchNode`,
-      `doMoveTutorNode`, `doTradeNode` and `showSwapScreen` return immediately after wiring DOM
-      `onclick` handlers — the flow only continues when a handler calls `advanceFromNode` +
-      `showMapScreen` (e.g. `js/game.js:1543-1548`). Battle nodes do await. Each of the others
-      needs an auto-resolver, or must be deferred to the input phase.
-- [ ] Other unbounded input waits a timer loop will deadlock on: `openPartySelector`
-      (`js/ui.js:3598`), `showElitePrepScreen` (`js/game.js:1297`), `showGbaDialog`
-      (`js/ui.js:3314`), `showPerkDraft` (`js/game.js:2351`), `showStatBuffScreen`
-      (`js/game.js:3959`), `pickMoveToUpgrade` (`js/game.js:2692`).
+- [ ] **Interactive nodes get deferred to the manual phase, not auto-resolved.** `doItemNode`,
+      `doCatchNode`, `doMoveTutorNode`, `doTradeNode` and `showSwapScreen` return immediately
+      after wiring DOM `onclick` handlers — the flow only continues when a handler calls
+      `advanceFromNode` + `showMapScreen` (e.g. `js/game.js:1543-1548`). Battle nodes do await.
+      So the auto phase should *stop* when the only accessible nodes are interactive ones and
+      bank them for the 5-minute window, rather than each one needing an auto-resolver. Simpler,
+      and it's where the interesting decisions belong anyway.
+- [ ] Pathing policy follows from that: during the auto phase prefer battles (trainers for XP,
+      pokécenters when hurt) and walk toward interactive nodes without entering them. Needs a
+      rule for what happens when *every* accessible node is interactive — pause early and bank
+      the remaining auto time, or enter and sit waiting?
+- [ ] Other unbounded input waits that would deadlock a timer loop, and so also belong in the
+      manual phase: `openPartySelector` (`js/ui.js:3598`), `showElitePrepScreen`
+      (`js/game.js:1297`), `showGbaDialog` (`js/ui.js:3314`), `showPerkDraft`
+      (`js/game.js:2351`), `showStatBuffScreen` (`js/game.js:3959`), `pickMoveToUpgrade`
+      (`js/game.js:2692`).
 - [ ] Add a dedicated idle speed rather than fighting over `battleSpeedMultiplier`
       (`js/ui.js:3-6`), which is reassigned at `js/game.js:3005`, `3128`, `3149`, `3211`, `3222`.
 
@@ -203,12 +210,30 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       (`js/battle.js:623`), which today works in whole levels with a catch-up bonus
       (`js/battle.js:641-644`) and a `−1` for fainted mons (`js/battle.js:648-651`). Simplest
       version: accumulate a fractional pool per mon and convert at 1.0.
-- [ ] **Losing should retry after a delay, not end the run.** The machinery exists:
-      `showGameOver` (`js/game.js:3341`) already routes to `showLevelRetryScreen`
-      (`js/game.js:3386`) when `!nuzlockeMode && !isEndlessMode && retryOnWipe !== false`, and
-      `retryCurrentMap` (`js/game.js:3364`) restores `mapStartSnapshot` and **reseeds the rng**.
-      Make that the default auto path with a cooldown, and decide whether retries are capped
-      (`state.mapRetries` already tracks them).
+- [ ] **Losing a battle should retry that battle after a delay.** This is net-new — the existing
+      retry is *floor*-scoped and is not what's wanted. `showGameOver` (`js/game.js:3341`) routes
+      to `showLevelRetryScreen` (`js/game.js:3386`) when
+      `!nuzlockeMode && !isEndlessMode && retryOnWipe !== false`, and `retryCurrentMap`
+      (`js/game.js:3364`) restores `mapStartSnapshot`, resets `eliteIndex` to 0, **reseeds the
+      rng and regenerates the whole map layout**, then restarts the floor from node 1. Losing one
+      battle throws away the entire floor's progress.
+      What a per-battle retry needs:
+  - [ ] A pre-battle snapshot — same `JSON.parse(JSON.stringify(...))` shape as
+        `mapStartSnapshot` (`js/game.js:669-673`: `team`, `items`, `maxTeamSize`), taken on entry
+        to `runBattleScreen` rather than on entry to the floor.
+  - [ ] Restore and re-enter the same node: no `startMap`, no map regeneration, no `eliteIndex`
+        reset, no reseed. Hooks into the `onLose` path before the floor-level branch at
+        `js/game.js:3341`.
+  - [ ] **Don't restore the rng seed.** The battle consumed rng (damage rolls, the enemy's 85%
+        bail roll at `js/game.js:2975`, trainer team shuffles), so replaying on the advanced
+        stream gives a genuinely different fight. Restoring the seed would mean deterministically
+        losing the same battle forever.
+  - [ ] Cap the attempts or an unwinnable matchup loops indefinitely. `state.mapRetries` tracks
+        floor retries; a battle-scoped counter is separate. Decide what happens when the cap is
+        hit — fall through to the existing floor retry, probably.
+  - [ ] This pairs with the Elite 4 heal change: `eliteIndex` already checkpoints each gauntlet
+        member (`js/game.js:1340-1341`, `1183-1184`), so per-battle retry plus a full heal makes
+        the gauntlet survivable under auto-play without touching the roster.
 - [ ] Further knobs if auto-play still can't clear a run: `gymBuildOpts` roster sizes
       (`js/game.js:1098-1108` — 3/4/5/6 by map), the enemy level ladder `getLevelForNode`
       (`js/game.js:1001`), the level cap `getLevelCapForMap` (`js/game.js:3068`).
@@ -227,22 +252,21 @@ a single signed pool — there's no XP or level system to map onto.
 - [ ] Pull `origin/main` in that repo first. The checkout on disk is a stale branch
       (`live-refresh-polling`) missing `/auth/desktop` and the screen-time habitium rates — both
       existing desktop apps call `/auth/desktop`, so they'd 404 against the on-disk code.
-- [ ] Auth: `POST /auth/desktop` with `{email, password}` → device token. Reference
-      implementation at `paperclip-maximizer\src-tauri\src\auth.rs:10-26`.
+- [ ] Auth: `POST /auth/desktop` with `{email, password}` → device token, stored hashed
+      server-side. Keep the token in the local store, never in the web view.
 - [ ] The spend path is already designed: `POST /api/stamina/claim-boss-loot` with
       `{boss_id, stamina_cost, game}`, logged to the `BossLootClaim` table. Requires adding this
       game to `GameSchema = z.enum(['kaetram', 'flare'])` in
       `habit-gate-tracker-web\src\lib\protocol\stamina-protocol.ts:3` — a one-line change.
-- [ ] Decide the economy direction. `paperclip-maximizer` **mirrors** habitium into a second
-      currency without spending it (`src-tauri\src\commands.rs:94-128`, `BOLT_MULTIPLIER = 3.0`,
-      watermark in a `bolt_sync` row). Options here: gate gym/Elite attempts behind a habitium
-      spend via `claim-boss-loot`, or mirror it into revives and items.
-- [ ] Known bug not to inherit: there's no monotonic earned counter on `GET /api/stamina`.
-      `paperclip-maximizer\src-tauri\src\sync.rs:7-10` optimistically reads a `total_earned`
-      that `StaminaResponseSchema` doesn't have, so the `passive + banked` fallback always runs
-      — and redeeming a reward lowers the balance, rebases the watermark, and silently loses
-      accrual. Fix by exposing `total_earned_all_time` from the un-routed
-      `src\lib\server\api\stats.ts`.
+- [ ] Decide the economy direction — **spend** or **mirror**. Spend: gate gym/Elite attempts (or
+      revives and items) behind `claim-boss-loot`, so real-life habits actually fund the run.
+      Mirror: read the balance and convert it into an in-game resource without touching the web
+      pool. Spending is the more interesting design and is what `claim-boss-loot` was built for.
+- [ ] If mirroring, note the trap: there is **no monotonic earned counter** on
+      `GET /api/stamina` — `StaminaResponseSchema` exposes only `passive` and `banked`, which
+      both go *down* when a reward is redeemed. Any high-water-mark sync against that balance
+      silently loses accrual every time a reward is spent. `total_earned_all_time` already exists
+      in `src\lib\server\api\stats.ts` but isn't routed over HTTP; expose it first.
 - [ ] **There is no focus-session concept in World of Real Life at all** — no pomodoro, no
       `POST /api/session`. `GET /api/session` is read-only and reports a passive 4-hour
       idle-reset bonus window (`src\lib\server\api\session.ts:10-38`), not a user-started
@@ -253,14 +277,14 @@ a single signed pool — there's no XP or level system to map onto.
       outbound-only HTTP clients with no listening port. If this companion needs to know that
       `world-of-real-life-desktop` saw productive screen time, it goes through the web app — or
       one of them starts serving.
-- [ ] Copy the offline write-queue pattern instead of reinventing it:
-      `world-of-real-life-desktop\src-tauri\src\db.rs:76-85` (`queued_actions`, client-generated
-      idempotency keys). The game has to keep working when the server is unreachable.
-- [ ] Read
-      `habit-gate-rpg\paperclip-maximizer\docs\superpowers\specs\2026-09-09-paperclip-maximizer-design.md`
-      before designing this — it's the design doc for a companion game in exactly this
-      ecosystem. Nothing in that workspace mentions Pokémon or this fork yet; the companion game
-      is a known, deliberately-deferred roadmap item there.
+- [ ] The game has to keep working when the server is unreachable — queue writes locally with
+      client-generated idempotency keys and drain on reconnect. The web app already accepts an
+      `idempotency_key` on tally/redeem/undo, and
+      `world-of-real-life-desktop\src-tauri\src\db.rs:76-85` (`queued_actions`) is a working
+      example of the table shape.
+- [ ] Nothing in the World of Real Life workspace mentions Pokémon or this fork yet — the
+      companion game is a known, deliberately-deferred roadmap item there, so the integration
+      design is ours to set.
 
 ### Open questions
 
@@ -271,6 +295,62 @@ a single signed pool — there's no XP or level system to map onto.
   probably exclude it.
 - Battle Tower already has a working auto driver and its own state (`poke_endless_state`). It
   may be a much easier first target than the campaign.
+
+## Battle info & QoL backlog
+
+Independent of companion mode. The game is addictive and good enough as-is; this is all about
+surfacing information that's already in the data, **without changing how battles play out**.
+
+### Show more, change nothing
+
+- [ ] **Type chart in the Pokédex.** `TYPE_CHART` already holds the full matrix
+      (`js/data.js:3`, consumed at `js/data.js:30-31`). The Pokédex modal already exists with a
+      tab system — `openPokedexModal(initialTab)` at `js/ui.js:4678`, opened from
+      `index.html:88, 146, 154` — so this is a third tab, not a new screen. Clicking a type
+      shows its matchups.
+      Note: the modern 18-type chart is what the game uses (`AGENTS.md` is explicit that types
+      stay modern even in older-gen runs), so that's 18 entries, not 16 — worth confirming
+      whether static images per type are still the plan at that count, or whether a generated
+      grid from `TYPE_CHART` is less work and can't drift from the data.
+- [ ] **Types on the boss hover.** `getNodeLabel` (`js/map.js:1102`) already builds a full team
+      tooltip for boss nodes — sprite, name, held item, level per `.tt-poke-row` — and just
+      omits types. The species data has them, and `openDexDetailModal` (`js/ui.js:4874`) already
+      takes a `types` argument, so there's a rendering precedent to match.
+- [ ] **Hover to see ordinary trainers' teams.** Today trainer nodes show only a specialty
+      string from `TRAINER_SPECIALTIES` / `TRAINER_SPECIALTIES_GEN2` (`js/map.js:1148-1151`),
+      not an actual team.
+      ⚠️ This one is not free, and it collides with "don't change how battles play out":
+      trainer teams are rolled **at battle time** inside `doTrainerNode` (`js/game.js:2559`,
+      pool dedupe → evolution-chain collapse → `rng()` shuffle around `js/game.js:2598`).
+      Generating a team early to display it would consume rng and shift the whole run's stream.
+      Two ways out:
+  - [ ] Roll the team from a **separate seeded rng keyed off the node id**, leaving the main
+        stream untouched. `js/endless.js` already does exactly this with its own `seededRng`, so
+        the pattern is established. This is the option that preserves current balance exactly.
+  - [ ] Or roll at map-generation time and persist it on the node (alongside the existing
+        `node.trainerSprite`). Deterministic and hover becomes a plain data read, but it changes
+        rng ordering once — a one-time balance shift — and adds a `state` field, so it needs the
+        additive-with-defaults treatment that `AGENTS.md` calls for.
+- [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
+      original games and revealing them flattens that. Revisit once auto-play exists — it may
+      matter more when a bot is choosing the path than when a human is.
+- [ ] Abilities (present in the project this one was cloned from) are **not planned**. They'd
+      change battle outcomes, which is the opposite of the goal here.
+
+### Known bugs & cleanups
+
+- [ ] **Metronome is wrong for this version.** Low priority. The item was designed for the
+      original one-move-per-Pokémon game, where it existed to let a dual-type attack with its
+      other type. Here it does two things: swaps a dual-type holder's attack type
+      (`js/data.js:193`) and adds +20% damage to everything (`js/battle.js:64`). The item
+      description (`js/data.js:786`) still describes the old intent. Decide whether it becomes a
+      plain damage item, gets a new effect, or is retired — and update `js/rules.js` with it.
+- [ ] **`getMoveТierForMap` contains a Cyrillic Т (U+0422), not a Latin T.** Defined at
+      `js/data.js:156`, called from `js/game.js:1080, 1249, 1473, 1529` — all with the same
+      Cyrillic character, so it works today. But `getMoveTierForMap` typed normally is an
+      undefined function, and grepping for `MoveTier` silently misses all of it (note the
+      genuinely Latin `getMoveTier` / `upgradeMoveTier` at `js/data.js:209, 214` right beside
+      it). Rename to ASCII before this bites someone.
 
 ## Disclaimer
 
