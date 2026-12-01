@@ -195,8 +195,8 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
 - [ ] Other unbounded input waits that would deadlock a timer loop, and so also belong in the
       manual phase: `openPartySelector` (`js/ui.js:3598`), `showElitePrepScreen`
       (`js/game.js:1297`), `showGbaDialog` (`js/ui.js:3314`), `showPerkDraft`
-      (`js/game.js:2351`), `showStatBuffScreen` (`js/game.js:3959`), `pickMoveToUpgrade`
-      (`js/game.js:2692`).
+      (`js/game.js:2351`), `showStatBuffScreen` (`js/game.js:3959`), and `pickMoveToUpgrade`
+      — which now only blocks on the usable-item/TM path, no longer on move tutor nodes.
 - [ ] Add a dedicated idle speed rather than fighting over `battleSpeedMultiplier`
       (`js/ui.js:3-6`), which is reassigned at `js/game.js:3005`, `3128`, `3149`, `3211`, `3222`.
 
@@ -393,22 +393,18 @@ surfacing information that's already in the data, **without changing how battles
 
 ### Known bugs & cleanups
 
-- [ ] **Move tutors should upgrade both of a Pokémon's moves, not one.** Inherited from the
-      game this was cloned from, where a Pokémon had a single move so "upgrade the move" needed
-      no choice. Here dual-type Pokémon carry two, and the tutor upgrades exactly one
-      (`doMoveTutorNode` → `pickMoveToUpgrade` → `upgradeMoveTier`, `js/game.js:2728-2790`).
-      Change: upgrade every move still below max tier (the existing `upgradable` /
-      `(m.tier ?? 0) < 2` check already identifies them, and the "Mastered!" state already
-      covers the nothing-to-do case). Knock-ons:
-  - [ ] The completion notification names a single move (`js/game.js:2784`) — needs to name
-        both.
-  - [ ] `pickMoveToUpgrade` (`js/game.js:2691`) stays alive — it's also used by the usable-item
-        path at `js/game.js:2012`, so only the tutor call site goes.
-  - [ ] This removes one of the few genuine player choices, which is the point for an idle
-        companion, and it deletes one of the unbounded-input deadlock points catalogued in
-        Phase 3. It's also a straight buff, so it pulls in the same direction as the Phase 5
-        difficulty work.
-  - [ ] Update `js/rules.js` — it describes the tutor's current one-move behaviour.
+- [x] **Move tutors upgrade every move, not one.** Done. Inherited from the game this was
+      cloned from, where a Pokémon had a single move so "upgrade the move" was a non-choice;
+      here a Pokémon gets one move per type, so dual-types were silently getting half a tutor.
+      `doMoveTutorNode` now upgrades every move still below max tier instead of calling
+      `pickMoveToUpgrade`, and the notification names all of them
+      ("Bulbasaur learned Solar Beam and Acid Spray!"). `pickMoveToUpgrade` stays — the
+      usable-item/TM path at `js/game.js:2012` still uses it — but it's no longer reachable
+      from a tutor node, which removes one of the Phase 3 blocking-input points. Copy updated in
+      the tutor modal and in `js/rules.js` (both the LLM spec and the player-facing rules).
+      Verified all four branches: dual-type upgrades both, single-type upgrades one with
+      singular phrasing, a fully-maxed Pokémon still shows "Mastered!" with no button, and a
+      half-maxed dual-type advances only the move below cap without overflowing the other.
 
 - [ ] **Metronome is wrong for this version.** Low priority. The item was designed for the
       original one-move-per-Pokémon game, where it existed to let a dual-type attack with its

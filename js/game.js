@@ -2756,7 +2756,7 @@ function doMoveTutorNode(node) {
         <span class="equip-item-icon" style="font-size:28px;">♪</span>
         <div>
           <div class="equip-item-name">Move Tutor</div>
-          <div class="equip-item-desc">Teach one Pokémon a more powerful move.</div>
+          <div class="equip-item-desc">Upgrade every move one Pokémon knows.</div>
         </div>
       </div>
       <div class="equip-pokemon-list">${rows}</div>
@@ -2772,17 +2772,32 @@ function doMoveTutorNode(node) {
   };
 
   modal.querySelectorAll('button[data-tutor]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.tutor);
       const pokemon = state.team[idx];
-      const type = await pickMoveToUpgrade(pokemon);
-      if (!type) return; // cancelled — keep the tutor open
-      upgradeMoveTier(pokemon, type);
-      const newMove = getMovesForPokemon(pokemon).find(m => m.type === type) || {};
+      // Upgrade EVERY move still below max tier, not one. A Pokémon gets one
+      // move per type, so a dual-type learns both. The game this was cloned
+      // from gave each Pokémon a single move, which made "pick a move" a
+      // non-choice; here it was quietly halving what a tutor was worth.
+      const types = [...new Set(
+        getMovesForPokemon(pokemon)
+          .filter(m => !m.noDamage && (m.tier ?? 0) < 2)
+          .map(m => m.type)
+      )];
+      if (!types.length) return; // button shouldn't exist, but don't burn the node
+      types.forEach(t => upgradeMoveTier(pokemon, t));
+      // Re-read after upgrading — the tier bump changes which move is returned.
+      const learned = getMovesForPokemon(pokemon)
+        .filter(m => types.includes(m.type))
+        .map(m => m.name)
+        .filter(Boolean);
+      const moveList = learned.length > 1
+        ? `${learned.slice(0, -1).join(', ')} and ${learned[learned.length - 1]}`
+        : (learned[0] || 'a stronger move');
       modal.remove();
       advanceFromNode(state.map, node.id);
       showMapScreen();
-      showMapNotification(`${pokemon.nickname || pokemon.name} learned ${newMove.name || 'a stronger move'}!`);
+      showMapNotification(`${pokemon.nickname || pokemon.name} learned ${moveList}!`);
     });
   });
 
