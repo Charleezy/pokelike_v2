@@ -459,6 +459,26 @@ surfacing information that's already in the data, **without changing how battles
       prep screen (`showElitePrepScreen`) with their roster before their battle anyway.
       Honours `state.eliteIndex`, so a gauntlet resumed mid-way previews whoever is actually up
       next. The title names the real champion in gen 1 too, instead of a generic "Champion".
+- [x] **Vacuum Score on every Pokemon card.** Done. A single species rating, shown wherever you
+      compare Pokemon (team hover, starter pick, catch, trade, swap), with the breakdown on
+      hover. Meaningful here specifically because this game has no abilities, the usual biggest
+      confounder in a stats-only rating.
+      `score = max(Atk, SpA) + sqrt(HP x (Def + SpD) / 2) x 0.42 + Speed x weight`, with speed
+      weighted 1.25 / 1.00 / 0.75 / 0.50 by the 105+ / 75-104 / 45-74 / <45 bands.
+  - [ ] Note the source examples that came with this formula do **not** match it - their bulk
+        figures run 2.8-3.3x higher, and not by a constant factor, so no single multiplier
+        reconciles them. They were likely computed from stat-at-level-100 values rather than base
+        stats. The ranking is identical either way (Alakazam > Mew > Tyranitar), so the stated
+        formula is what's implemented; revisit only if absolute numbers ever need to match an
+        external table.
+  - [ ] Gen 1 runs use era-accurate stats with a **unified Special**, so there is no separate
+        Sp.Def to read and the score falls back to `special` (as `getEffectiveStat` does). The
+        same species therefore scores differently per generation - correct, but worth knowing.
+  - [ ] It reads the instance's `baseStats`, so it includes the Gen II shiny +20% but not the
+        permanent star buffs (which are applied later, at `getEffectiveStat` time).
+  - [ ] The speed weighting strongly favours fast glass cannons - Gengar outscores Rayquaza.
+        That is inherent to the formula, not a bug, but it means the number rates sweepers above
+        tanks and shouldn't be read as "which should I use".
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.
