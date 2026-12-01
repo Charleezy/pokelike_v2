@@ -2047,6 +2047,7 @@ async function applyEvolution(pokemon) {
   const oldHpRatio = pokemon.currentHp / pokemon.maxHp;
   const newSpecies = await fetchPokemonById(evo.into);
 
+  delete pokemon.evoChoice; // plan consumed — the evolved form is no longer branching
   pokemon.speciesId = evo.into;
   pokemon.name      = evo.name;
   pokemon.spriteUrl = pokemon.isShiny

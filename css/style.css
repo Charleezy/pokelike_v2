@@ -723,6 +723,27 @@ h1, h2, .pixel-font {
 }
 .team-slot-item:hover { background: rgba(255,215,0,0.28); }
 
+/* Branching-evolution plan badge — only rendered for species with more than
+   one evolution. Dim when no plan is set, lit once one is. */
+.team-slot-evo {
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: #9fb4ff;
+  background: rgba(120,160,255,0.12);
+  border: 1px solid rgba(120,160,255,0.3);
+  transition: background 0.15s;
+}
+.team-slot-evo:hover { background: rgba(120,160,255,0.3); }
+.team-slot-evo--set {
+  color: #ffd76b;
+  background: rgba(255,215,0,0.16);
+  border-color: rgba(255,215,0,0.45);
+}
+.team-slot-evo--set:hover { background: rgba(255,215,0,0.32); }
+
 #item-bar { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 .item-badge {
   background: var(--bg3);

@@ -326,7 +326,10 @@ function renderTeamBar(team, el, showTypes = false, forceReorder = false, afterE
       <div class="team-slot-lv">Lv${p.level}</div>
       ${showTypes ? `<div style="display:flex;gap:2px;flex-wrap:wrap;justify-content:center;margin:1px 0;">${(p.types||[]).map(t=>`<span class="type-badge type-${t.toLowerCase()}" style="font-size:5px;padding:1px 2px;">${t}</span>`).join('')}</div>` : ''}
       <div class="hp-bar-bg sm"><div class="hp-bar-fill" style="width:${Math.floor(pct*100)}%;background:${color}"></div></div>
-      ${p.heldItem ? `<div class="team-slot-item">${itemIconHtml(p.heldItem, 16)}</div>` : ''}`;
+      ${p.heldItem ? `<div class="team-slot-item">${itemIconHtml(p.heldItem, 16)}</div>` : ''}
+      ${(isMain && typeof BRANCHING_EVOLUTIONS !== 'undefined' && BRANCHING_EVOLUTIONS[p.speciesId])
+        ? `<div class="team-slot-evo${p.evoChoice ? ' team-slot-evo--set' : ''}">${p.evoChoice ? '★' : '⌥'}</div>`
+        : ''}`;
     slot.addEventListener('mouseenter', () => { if (_hoverEnabled) showTeamHoverCard(p, slot); });
     slot.addEventListener('mousemove',  () => { if (_hoverEnabled) showTeamHoverCard(p, slot); });
     slot.addEventListener('mouseleave', () => hideTeamHoverCard());
@@ -350,11 +353,32 @@ function renderTeamBar(team, el, showTypes = false, forceReorder = false, afterE
         });
       });
     }
+    if (isMain && typeof BRANCHING_EVOLUTIONS !== 'undefined' && BRANCHING_EVOLUTIONS[p.speciesId]) {
+      const evoEl = slot.querySelector('.team-slot-evo');
+      const planLabel = () => {
+        const picked = BRANCHING_EVOLUTIONS[p.speciesId].find(c => c.into === p.evoChoice);
+        return picked
+          ? `Evolution plan: ${picked.name}. Click to change.`
+          : 'No evolution plan — it will ask when it evolves. Click to choose now.';
+      };
+      evoEl?.addEventListener('mousemove', e => { if (_hoverEnabled) _itemTooltip.show(planLabel(), e.clientX, e.clientY); });
+      evoEl?.addEventListener('mouseleave', () => _itemTooltip.hide());
+      evoEl?.addEventListener('click', e => {
+        e.stopPropagation();
+        hideTeamHoverCard();
+        _itemTooltip.hide();
+        showEvoPreferenceModal(p, () => {
+          if (afterEquipChange) afterEquipChange();
+          else renderTeamBar(state.team);
+        });
+      });
+    }
     if (isMain) {
       slot.style.touchAction = 'none';
       slot.addEventListener('pointerdown', (e) => {
         if (e.button !== undefined && e.button !== 0) return;
         if (e.target.closest('.team-slot-item')) return;
+        if (e.target.closest('.team-slot-evo')) return;
         e.preventDefault();
         slot.setPointerCapture(e.pointerId);
         _dragIdx = i;
@@ -4357,7 +4381,56 @@ async function playEvoAnimation(pokemon, evoData) {
 }
 
 // Show branching evolution choice and return the chosen evoData
+// One card in the branching-evolution picker. `selected` draws the highlight
+// used by the pre-set picker; the live "it's evolving now" prompt passes false.
+function buildEvoChoiceCard({ spriteUrl, name, subtitle, selected, onPick }) {
+  const idle = selected ? '#ffd76b' : '#555';
+  const card = document.createElement('div');
+  card.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;' +
+    `border:2px solid ${idle};border-radius:8px;padding:12px 16px;background:${selected ? '#2a2416' : '#1a1a1a'};` +
+    'transition:border-color 0.15s,background 0.15s;';
+  card.onmouseenter = () => { card.style.borderColor = '#fff'; card.style.background = '#2a2a2a'; };
+  card.onmouseleave = () => { card.style.borderColor = idle; card.style.background = selected ? '#2a2416' : '#1a1a1a'; };
+
+  if (spriteUrl) {
+    const img = document.createElement('img');
+    img.src = spriteUrl;
+    img.style.cssText = 'width:72px;height:72px;image-rendering:pixelated;';
+    card.appendChild(img);
+  } else {
+    const spacer = document.createElement('div');
+    spacer.textContent = '?';
+    spacer.style.cssText = "width:72px;height:72px;display:flex;align-items:center;justify-content:center;" +
+      "font-family:'Press Start 2P',monospace;font-size:24px;color:#777;";
+    card.appendChild(spacer);
+  }
+
+  const nameEl = document.createElement('div');
+  nameEl.textContent = name;
+  nameEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:8px;color:#fff;";
+
+  const subEl = document.createElement('div');
+  subEl.textContent = subtitle;
+  subEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:7px;color:#aaa;";
+
+  card.append(nameEl, subEl);
+  card.onclick = onPick;
+  return card;
+}
+
+function evoSpriteFor(pokemon, speciesId) {
+  return pokemon.isShiny
+    ? `sprites/pokemon/shiny/${speciesId}.png`
+    : `sprites/pokemon/${speciesId}.png`;
+}
+
 function showBranchingChoice(pokemon, choices) {
+  // Honour a pre-set choice (see showEvoPreferenceModal) and skip the prompt.
+  // This is also what keeps a branching evolution from stalling an unattended
+  // run: it fires from the post-battle level-up sweep, not from a node.
+  const preset = choices.find(c => c.into === pokemon.evoChoice);
+  if (preset) return Promise.resolve(preset);
+
   return new Promise(resolve => {
     const overlay  = document.getElementById('eevee-choice-overlay');
     const choicesEl = document.getElementById('eevee-choices');
@@ -4366,39 +4439,69 @@ function showBranchingChoice(pokemon, choices) {
     choicesEl.innerHTML = '';
 
     for (const evoData of choices) {
-      const spriteUrl = pokemon.isShiny
-        ? `sprites/pokemon/shiny/${evoData.into}.png`
-        : `sprites/pokemon/${evoData.into}.png`;
-
-      const card = document.createElement('div');
-      card.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;' +
-        'border:2px solid #555;border-radius:8px;padding:12px 16px;background:#1a1a1a;' +
-        'transition:border-color 0.15s,background 0.15s;';
-      card.onmouseenter = () => { card.style.borderColor = '#fff'; card.style.background = '#2a2a2a'; };
-      card.onmouseleave = () => { card.style.borderColor = '#555'; card.style.background = '#1a1a1a'; };
-
-      const img = document.createElement('img');
-      img.src = spriteUrl;
-      img.style.cssText = 'width:72px;height:72px;image-rendering:pixelated;';
-
-      const nameEl = document.createElement('div');
-      nameEl.textContent = evoData.name;
-      nameEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:8px;color:#fff;";
-
-      const typeEl = document.createElement('div');
-      typeEl.textContent = evoData.types.join('/');
-      typeEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:7px;color:#aaa;";
-
-      card.append(img, nameEl, typeEl);
-      card.onclick = () => {
-        overlay.style.display = 'none';
-        resolve(evoData);
-      };
-      choicesEl.appendChild(card);
+      choicesEl.appendChild(buildEvoChoiceCard({
+        spriteUrl: evoSpriteFor(pokemon, evoData.into),
+        name: evoData.name,
+        subtitle: evoData.types.join('/'),
+        selected: false,
+        onPick: () => { overlay.style.display = 'none'; resolve(evoData); },
+      }));
     }
 
     overlay.style.display = 'flex';
   });
+}
+
+// Pre-set which branching evolution a Pokémon should take, before it gets
+// there. Stored on the instance as `evoChoice` (a species id), so saveRun
+// carries it with the run. Clearing it restores the ask-at-evolution prompt.
+function showEvoPreferenceModal(pokemon, onDone = null) {
+  const choices = BRANCHING_EVOLUTIONS[pokemon.speciesId];
+  if (!choices) return;
+  const overlay   = document.getElementById('eevee-choice-overlay');
+  const choicesEl = document.getElementById('eevee-choices');
+  const titleEl   = document.getElementById('evo-choice-title');
+  const who = pokemon.nickname || pokemon.name;
+  const lvl = choices[0]?.level;
+  if (titleEl) {
+    titleEl.innerHTML = `Plan ${who}'s evolution` +
+      (lvl ? `<br><span style="font-size:8px;color:#aaa;">Applies automatically at Lv${lvl}</span>` : '');
+  }
+  choicesEl.innerHTML = '';
+
+  const close = () => {
+    overlay.style.display = 'none';
+    if (onDone) onDone();
+  };
+
+  for (const evoData of choices) {
+    choicesEl.appendChild(buildEvoChoiceCard({
+      spriteUrl: evoSpriteFor(pokemon, evoData.into),
+      name: evoData.name,
+      subtitle: evoData.types.join('/'),
+      selected: pokemon.evoChoice === evoData.into,
+      onPick: () => {
+        pokemon.evoChoice = evoData.into;
+        if (typeof saveRun === 'function') saveRun();
+        close();
+      },
+    }));
+  }
+
+  // Opt back out of the plan.
+  choicesEl.appendChild(buildEvoChoiceCard({
+    spriteUrl: null,
+    name: 'Ask me',
+    subtitle: 'decide later',
+    selected: pokemon.evoChoice == null,
+    onPick: () => {
+      delete pokemon.evoChoice;
+      if (typeof saveRun === 'function') saveRun();
+      close();
+    },
+  }));
+
+  overlay.style.display = 'flex';
 }
 
 // Check team for pending evolutions after a won battle and play animations
@@ -4429,6 +4532,7 @@ async function checkAndEvolveTeam() {
     const oldHpRatio = pokemon.currentHp / pokemon.maxHp;
     const newSpecies = await fetchPokemonById(evo.into);
 
+    delete pokemon.evoChoice; // plan consumed — the evolved form is no longer branching
     pokemon.speciesId = evo.into;
     pokemon.name      = evo.name;
     pokemon.spriteUrl = pokemon.isShiny
