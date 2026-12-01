@@ -162,9 +162,32 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       bank them for the 5-minute window, rather than each one needing an auto-resolver. Simpler,
       and it's where the interesting decisions belong anyway.
 - [ ] Pathing policy follows from that: during the auto phase prefer battles (trainers for XP,
-      pokécenters when hurt) and walk toward interactive nodes without entering them. Needs a
-      rule for what happens when *every* accessible node is interactive — pause early and bank
-      the remaining auto time, or enter and sit waiting?
+      pokécenters when hurt) and walk toward interactive nodes without entering them.
+- [ ] **Front-load interactive nodes into the early layers**, so they're all reachable in a
+      manual phase and the late stretch into the boss is pure uninterrupted auto-battling.
+      Terminology first, because the codebase and the map art disagree: a *map* is
+      `state.currentMap` 0–8 (what the UI calls a level), and each map has 11 content layers plus
+      a boss layer (`CONTENT_SIZES`, `js/map.js:62`) drawn bottom-to-top like floors of a tower.
+      This item is about the first ~5 **layers within every map**.
+  - [ ] For gen 1 this is a data edit, not new machinery: `NODE_WEIGHTS` (`js/map.js:18-42`) is
+        already a per-layer array, L1–L11. Raise `catch`/`item`/`move_tutor`/`trade` in L1–L5 and
+        zero them from L6 on. The table is already partway there — `catch` tapers 30 → 9 across
+        the layers and `move_tutor`/`trade` are already 0 at L11.
+  - [ ] ⚠️ **Zeroing the direct weights isn't sufficient.** `question` nodes climb to 18 in
+        L5–L10, and `resolveQuestionMark()` (`js/game.js:864`) resolves a `?` into a concrete
+        type *at run time*, which can land on an interactive node deep in a map. Either exclude
+        interactive outcomes from late-layer `?` resolution, or keep `?` out of the late layers
+        too.
+  - [ ] ⚠️ **Gens 2–5 and Tot have no per-layer table at all.** `GEN2_NODE_WEIGHTS`
+        (`js/map.js:46-48`) is one flat distribution applied to every content layer. Front-loading
+        there means converting it to a per-layer array or applying a layer-based multiplier —
+        actual work, and it affects every gen except 1.
+  - [ ] Weights feed `weightedRandom` → `rng()` (`js/map.js:51-59`), so changing them shifts map
+        layouts (not battle mechanics). Budget a balance pass, and note that the forced
+        last-layer pokécenter and the Silver node on maps 1/3/5/7 are applied on top of these
+        rolls and are unaffected.
+  - [ ] Open: should early *maps* also be interactive-heavier than late ones, or is per-layer
+        front-loading within each map enough?
 - [ ] Other unbounded input waits that would deadlock a timer loop, and so also belong in the
       manual phase: `openPartySelector` (`js/ui.js:3598`), `showElitePrepScreen`
       (`js/game.js:1297`), `showGbaDialog` (`js/ui.js:3314`), `showPerkDraft`
@@ -307,11 +330,10 @@ surfacing information that's already in the data, **without changing how battles
       (`js/data.js:3`, consumed at `js/data.js:30-31`). The Pokédex modal already exists with a
       tab system — `openPokedexModal(initialTab)` at `js/ui.js:4678`, opened from
       `index.html:88, 146, 154` — so this is a third tab, not a new screen. Clicking a type
-      shows its matchups.
-      Note: the modern 18-type chart is what the game uses (`AGENTS.md` is explicit that types
-      stay modern even in older-gen runs), so that's 18 entries, not 16 — worth confirming
-      whether static images per type are still the plan at that count, or whether a generated
-      grid from `TYPE_CHART` is less work and can't drift from the data.
+      shows its matchups. **18 types** — the chart stays modern (Steel and Fairy included) even
+      in gen 1–2 runs, per `AGENTS.md`.
+      Open: 18 hand-made images, or a grid generated from `TYPE_CHART` at render time? Generated
+      is less work and can't drift from the data; static images allow nicer art.
 - [ ] **Types on the boss hover.** `getNodeLabel` (`js/map.js:1102`) already builds a full team
       tooltip for boss nodes — sprite, name, held item, level per `.tt-poke-row` — and just
       omits types. The species data has them, and `openDexDetailModal` (`js/ui.js:4874`) already
