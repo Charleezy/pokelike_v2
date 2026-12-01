@@ -153,7 +153,7 @@ const MOVE_POOL = {
                          {name:'Moonblast',         power:130, desc:'Borrows the overwhelming power of the moon to blast the foe.'}] },
 };
 
-function getMoveТierForMap(mapIndex) {
+function getMoveTierForMap(mapIndex) {
   return mapIndex <= 2 ? 0 : 1;
 }
 

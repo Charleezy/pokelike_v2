@@ -482,12 +482,14 @@ surfacing information that's already in the data, **without changing how battles
       the ×1.3 damage with **no recoil** (gym leaders do hold it — `js/data.js:271, 315, 348,
       359`), while an enemy holding Shell Bell gets no healing. The inconsistency suggests an
       oversight rather than a deliberate rule. Decide whether both should be symmetric.
-- [ ] **`getMoveТierForMap` contains a Cyrillic Т (U+0422), not a Latin T.** Defined at
-      `js/data.js:156`, called from `js/game.js:1080, 1249, 1473, 1529` — all with the same
-      Cyrillic character, so it works today. But `getMoveTierForMap` typed normally is an
-      undefined function, and grepping for `MoveTier` silently misses all of it (note the
-      genuinely Latin `getMoveTier` / `upgradeMoveTier` at `js/data.js:209, 214` right beside
-      it). Rename to ASCII before this bites someone.
+- [x] **Cyrillic homoglyph in `getMoveTierForMap` renamed to ASCII.** Done. The function was
+      spelled with a Cyrillic Te (U+0422) in place of the Latin T, consistently at every site,
+      so it worked — but typing the name normally gave an undefined function, and grepping for
+      `MoveTier` silently missed all of it, which is especially nasty next to the genuinely
+      Latin `getMoveTier` / `upgradeMoveTier` right beside it.
+      It was **9 sites, not the 5 an earlier truncated grep suggested**: the definition in
+      `js/data.js` plus 8 call sites in `js/game.js`. A full scan of `js/`, `css/` and
+      `index.html` for the Cyrillic and Greek blocks now reports zero homoglyphs anywhere.
 
 ## Disclaimer
 

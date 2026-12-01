@@ -1078,7 +1078,7 @@ async function doBattleNode(node) {
   const rawId = rawSpecies.id ?? rawSpecies.speciesId;
   const evoId = resolveEvoForLevel(rawId, level);
   const enemySpecies = evoId !== rawId ? (await fetchPokemonById(evoId) || rawSpecies) : rawSpecies;
-  const enemy = createInstance(enemySpecies, level, false, getMoveТierForMap(state.currentMap));
+  const enemy = createInstance(enemySpecies, level, false, getMoveTierForMap(state.currentMap));
   const titleEl = document.getElementById('battle-title');
   const subEl = document.getElementById('battle-subtitle');
   if (titleEl) titleEl.textContent = `Wild ${enemy.name} appeared!`;
@@ -1247,7 +1247,7 @@ async function doSilverNode(node) {
   );
   const encData = encounters[encounterIdx];
   // Move tier scales with the current map so enc 0 isn't slammed with T2 moves.
-  const rivalTier = getMoveТierForMap(state.currentMap);
+  const rivalTier = getMoveTierForMap(state.currentMap);
   const enemyTeam = encData.team.map(p => ({
     ...createInstance(p, p.level, false, rivalTier),
     heldItem: p.heldItem || null,
@@ -1471,7 +1471,7 @@ async function doCatchNode(node) {
     }
     choices = choices.slice(0, hasPerk('catch_expert') ? 4 : 3);
 
-    instances = choices.map(sp => createInstance(sp, sp._legendary ? level + 5 : level, rng() < shinyRollOdds(), getMoveТierForMap(state.currentMap)));
+    instances = choices.map(sp => createInstance(sp, sp._legendary ? level + 5 : level, rng() < shinyRollOdds(), getMoveTierForMap(state.currentMap)));
 
     state.savedCatch = { nodeId: node.id, instances, rerollPool, level };
     saveRun();
@@ -1527,7 +1527,7 @@ async function doCatchNode(node) {
         // Remove picked from pool so subsequent rerolls can't get the same pokemon
         const pickIdx = rerollPool.indexOf(pick);
         if (pickIdx !== -1) rerollPool.splice(pickIdx, 1);
-        const newInst = createInstance(pick, level, rng() < shinyRollOdds(), getMoveТierForMap(state.currentMap));
+        const newInst = createInstance(pick, level, rng() < shinyRollOdds(), getMoveTierForMap(state.currentMap));
         instances[slotIdx] = newInst;
         choicesEl.replaceChild(renderCatchSlot(newInst, slotIdx), choicesEl.children[slotIdx]);
       });
@@ -2094,7 +2094,7 @@ function instanceFromStatic(id, level, shiny = false) {
   if (!e) return null;
   const inst = createInstance(
     { id, name: e.name, types: e.types, baseStats: applyEraStats(id, e.baseStats) },
-    level, shiny, getMoveТierForMap(state.currentMap));
+    level, shiny, getMoveTierForMap(state.currentMap));
   if (typeof loadBuffsIntoPokemon === 'function') loadBuffsIntoPokemon(inst);
   return inst;
 }
@@ -2571,7 +2571,7 @@ async function doTrainerNode(node) {
   const levelOffset = state.isEndlessMode ? 0
     : TRAINER_LEVEL_OFFSETS[Math.min(state.currentMap, TRAINER_LEVEL_OFFSETS.length - 1)];
   const level = Math.max(1, getLevelForNode(node) + levelOffset);
-  const moveTier = getMoveТierForMap(state.currentMap);
+  const moveTier = getMoveTierForMap(state.currentMap);
 
   let speciesList;
   // Gen 3 archetypes without a gen3Pool fall through to the map's random BST
@@ -2842,7 +2842,7 @@ async function doTradeNode(node) {
       const species = choices[Math.floor(rng() * choices.length)];
       if (!species) { advanceFromNode(state.map, node.id); showMapScreen(); return; }
       const offerLevel = Math.min(100, mine.level + (hasPerk('trader') ? 5 : 3));
-      const offer = createInstance(species, offerLevel, rng() < shinyRollOdds(), Math.max(getMoveТierForMap(state.currentMap), mine.moveTier ?? 0));
+      const offer = createInstance(species, offerLevel, rng() < shinyRollOdds(), Math.max(getMoveTierForMap(state.currentMap), mine.moveTier ?? 0));
       const released = state.team[idx];
       if (released.heldItem) state.items.push(released.heldItem);
       loadBuffsIntoPokemon(offer);
@@ -2883,7 +2883,7 @@ async function doShinyNode(node) {
   const species = choices[0];
   if (!species) { advanceFromNode(state.map, node.id); showMapScreen(); return; }
 
-  const shiny = createInstance(species, level, true, getMoveТierForMap(state.currentMap));
+  const shiny = createInstance(species, level, true, getMoveTierForMap(state.currentMap));
   loadBuffsIntoPokemon(shiny);
 
   const shinyCaught = !!(getShinyDex()[shiny.speciesId]);
