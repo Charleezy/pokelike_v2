@@ -108,6 +108,7 @@ function loadRun() {
     if (typeof cleanDexName === 'function' && Array.isArray(state.team)) {
       for (const p of state.team) if (p && p.name) p.name = cleanDexName(p.name);
     }
+    if (typeof stripRetiredItems === 'function') stripRetiredItems(state);
     return true;
   } catch { return false; }
 }

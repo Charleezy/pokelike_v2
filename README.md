@@ -461,20 +461,27 @@ surfacing information that's already in the data, **without changing how battles
       singular phrasing, a fully-maxed Pokémon still shows "Mastered!" with no button, and a
       half-maxed dual-type advances only the move below cap without overflowing the other.
 
-- [x] **Metronome's vestigial type-swap removed.** Done — it's now purely a +20% damage item,
-      and the description says so. The swap was a leftover from the one-move-per-Pokémon game
-      this was cloned from, where forcing a dual-type onto its second type was the *only* way to
-      reach that type. This version has two parallel move systems and the swap was broken in
-      both: `getMovesForPokemon` (the interactive campaign path) never consulted `heldItem` at
-      all, so the swap did nothing there; and in the auto path `getBestMove` forced the
-      non-default type with no regard for the defender, which was as often a downgrade as not.
-  - [ ] Note for Battle Tower: auto-path move choice changes for metronome holders, so a seeded
-        Tower run involving one will now diverge from its old outcome. `getBestMove` still
-        consumes no rng, so ordering is unaffected — only damage, and only for holders.
-  - [ ] Metronome now overlaps the other flat damage items (Life Orb ×1.3, Wide Lens ×1.2) with
-        no drawback of its own. If it should be distinctive rather than a weaker Life Orb, it
-        needs a new effect — the real-game Metronome rewards repeating a move, which this engine
-        has no concept of.
+- [x] **Metronome removed entirely.** Done. In the real games Metronome is a *move*, not a held
+      item; here it existed only because the game this was cloned from gave each Pokémon one
+      move, and forcing a dual-type onto its second type was the only way to reach that type.
+      This version gives every Pokémon one move per type, so the swap was dead in the
+      interactive path (`getMovesForPokemon` never consulted `heldItem`) and actively harmful in
+      the auto path (`getBestMove` forced the non-default type with no regard for the defender).
+      Stripping the swap left a plain ×1.2 damage item — an exact duplicate of Wide Lens — so
+      the item itself went too.
+  - [x] Removed from `ITEM_POOL` and the damage hook in `damagePipeline`.
+  - [x] Save migration: `stripRetiredItems` (`js/data.js`) drops retired items from the bag and
+        from held slots on `loadRun`, so an in-progress run can't keep an inert item still
+        advertising "+20% damage". The Battle Tower shares `state.team` / `state.items`, so it's
+        covered by the same call.
+  - [x] `sprites/items/metronome.png` kept — Hall of Fame entries store their teams' held items,
+        so historical records still render the sprite rather than falling back to the emoji.
+- [ ] **Life Orb recoil and Shell Bell healing only apply to the player** (`js/battle.js:392`
+      and `:410`, both gated on `side === 'player'`). These are the only two item effects in the
+      file gated that way, and they skew in opposite directions: an enemy holding Life Orb gets
+      the ×1.3 damage with **no recoil** (gym leaders do hold it — `js/data.js:271, 315, 348,
+      359`), while an enemy holding Shell Bell gets no healing. The inconsistency suggests an
+      oversight rather than a deliberate rule. Decide whether both should be symmetric.
 - [ ] **`getMoveТierForMap` contains a Cyrillic Т (U+0422), not a Latin T.** Defined at
       `js/data.js:156`, called from `js/game.js:1080, 1249, 1473, 1529` — all with the same
       Cyrillic character, so it works today. But `getMoveTierForMap` typed normally is an
