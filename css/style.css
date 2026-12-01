@@ -723,6 +723,27 @@ h1, h2, .pixel-font {
 }
 .team-slot-item:hover { background: rgba(255,215,0,0.28); }
 
+/* Branching-evolution plan badge — only rendered for species with more than
+   one evolution. Dim when no plan is set, lit once one is. */
+.team-slot-evo {
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 1px 4px;
+  color: #9fb4ff;
+  background: rgba(120,160,255,0.12);
+  border: 1px solid rgba(120,160,255,0.3);
+  transition: background 0.15s;
+}
+.team-slot-evo:hover { background: rgba(120,160,255,0.3); }
+.team-slot-evo--set {
+  color: #ffd76b;
+  background: rgba(255,215,0,0.16);
+  border-color: rgba(255,215,0,0.45);
+}
+.team-slot-evo--set:hover { background: rgba(255,215,0,0.32); }
+
 #item-bar { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 .item-badge {
   background: var(--bg3);
@@ -803,6 +824,13 @@ h1, h2, .pixel-font {
 #map-node-tooltip .tt-poke-name { flex: 1; font-size: 9px; color: #f0ece0; line-height: 1.3; }
 #map-node-tooltip .tt-poke-item { flex-shrink: 0; line-height: 0; }
 #map-node-tooltip .tt-poke-lv { font-size: 9px; color: #ffd76b; flex-shrink: 0; }
+/* Name stacked over its type chips. .tt-poke-name carries flex:1 for the old
+   single-row layout, which would stretch it vertically in this column — hence
+   the flex:none override. */
+#map-node-tooltip .tt-poke-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#map-node-tooltip .tt-poke-info .tt-poke-name { flex: none; }
+#map-node-tooltip .tt-poke-types { display: flex; gap: 2px; }
+#map-node-tooltip .tt-poke-types .type-badge { font-size: 6px; padding: 1px 3px; letter-spacing: 0; }
 
 /* ---- Tutorial overlay ---- */
 #tutorial-overlay {
@@ -2327,6 +2355,82 @@ body.dark-mode #badge-count-panel {
   border-color: #fff;
   color: #cc2222;
 }
+
+/* ---- Type chart tab ---- */
+/* Slightly wider than the dex grid so the offensive and defensive panels sit
+   side by side; they stack on their own below that. */
+.dex-modal-box.types-dex-box {
+  max-width: min(900px, 96vw);
+}
+/* #dex-grid-content carries .dex-grid (a 100px auto-fill grid) — neutralise it
+   here or the chart becomes a grid item one column wide. */
+.types-dex-box .dex-grid {
+  display: block;
+}
+.type-chart-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.type-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #550000;
+}
+.type-chart-pick {
+  border: 2px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 9px;
+  opacity: 0.55;
+  transition: opacity 0.1s, border-color 0.1s;
+}
+.type-chart-pick:hover { opacity: 1; }
+.type-chart-pick--active {
+  opacity: 1;
+  border-color: #fff;
+}
+.type-chart-panels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.type-chart-panel {
+  flex: 1 1 280px;
+  background: #0e0404;
+  border: 2px solid #550000;
+  padding: 8px;
+}
+.type-chart-panel-title {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  color: #ffd76b;
+  margin-bottom: 8px;
+}
+.type-chart-row {
+  display: flex;
+  gap: 6px;
+  padding: 4px 0;
+  border-top: 1px solid #330000;
+  align-items: baseline;
+}
+.type-chart-row-label {
+  flex: 0 0 110px;
+  font-size: 9px;
+  color: #d8d4c8;
+}
+.type-chart-row-chips {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.type-chart-none {
+  font-size: 9px;
+  color: #777;
+}
 .dex-tab[data-tab="shiny"].active {
   background: #ffe066;
   border-color: #ffe066;
@@ -2513,6 +2617,18 @@ body.dark-mode #badge-count-panel {
 }
 .dex-evo-node--current > .dex-evo-name {
   color: #ffe066;
+}
+.dex-evo-types {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 60px;
+}
+.dex-evo-types .type-badge {
+  font-size: 6px;
+  padding: 1px 3px;
+  letter-spacing: 0;
 }
 .dex-evo-arrow-wrap {
   display: flex;
@@ -4266,6 +4382,7 @@ body.dark-mode .region-card { filter: brightness(0.93); }
 #map-node-tooltip.docked .tt-poke-name { font-size: 11px !important; color: var(--gba-ink) !important; }
 #map-node-tooltip.docked .tt-poke-lv { font-size: 11px !important; color: #8a6410 !important; }
 #map-node-tooltip.docked .tt-poke-item img { width: 20px !important; height: 20px !important; }
+#map-node-tooltip.docked .tt-poke-types .type-badge { font-size: 9px !important; padding: 2px 5px; }
 
 /* ===== Modern hit banners: fixed overlay over the struck Pokémon ===== */
 .hit-banner {

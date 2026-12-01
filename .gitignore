@@ -2,3 +2,4 @@
 .claude/
 *.log
 .serena/
+.claude_current_server.pid

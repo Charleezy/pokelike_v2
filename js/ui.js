@@ -326,7 +326,10 @@ function renderTeamBar(team, el, showTypes = false, forceReorder = false, afterE
       <div class="team-slot-lv">Lv${p.level}</div>
       ${showTypes ? `<div style="display:flex;gap:2px;flex-wrap:wrap;justify-content:center;margin:1px 0;">${(p.types||[]).map(t=>`<span class="type-badge type-${t.toLowerCase()}" style="font-size:5px;padding:1px 2px;">${t}</span>`).join('')}</div>` : ''}
       <div class="hp-bar-bg sm"><div class="hp-bar-fill" style="width:${Math.floor(pct*100)}%;background:${color}"></div></div>
-      ${p.heldItem ? `<div class="team-slot-item">${itemIconHtml(p.heldItem, 16)}</div>` : ''}`;
+      ${p.heldItem ? `<div class="team-slot-item">${itemIconHtml(p.heldItem, 16)}</div>` : ''}
+      ${(isMain && typeof BRANCHING_EVOLUTIONS !== 'undefined' && BRANCHING_EVOLUTIONS[p.speciesId])
+        ? `<div class="team-slot-evo${p.evoChoice ? ' team-slot-evo--set' : ''}">${p.evoChoice ? '★' : '⌥'}</div>`
+        : ''}`;
     slot.addEventListener('mouseenter', () => { if (_hoverEnabled) showTeamHoverCard(p, slot); });
     slot.addEventListener('mousemove',  () => { if (_hoverEnabled) showTeamHoverCard(p, slot); });
     slot.addEventListener('mouseleave', () => hideTeamHoverCard());
@@ -350,11 +353,32 @@ function renderTeamBar(team, el, showTypes = false, forceReorder = false, afterE
         });
       });
     }
+    if (isMain && typeof BRANCHING_EVOLUTIONS !== 'undefined' && BRANCHING_EVOLUTIONS[p.speciesId]) {
+      const evoEl = slot.querySelector('.team-slot-evo');
+      const planLabel = () => {
+        const picked = BRANCHING_EVOLUTIONS[p.speciesId].find(c => c.into === p.evoChoice);
+        return picked
+          ? `Evolution plan: ${picked.name}. Click to change.`
+          : 'No evolution plan — it will ask when it evolves. Click to choose now.';
+      };
+      evoEl?.addEventListener('mousemove', e => { if (_hoverEnabled) _itemTooltip.show(planLabel(), e.clientX, e.clientY); });
+      evoEl?.addEventListener('mouseleave', () => _itemTooltip.hide());
+      evoEl?.addEventListener('click', e => {
+        e.stopPropagation();
+        hideTeamHoverCard();
+        _itemTooltip.hide();
+        showEvoPreferenceModal(p, () => {
+          if (afterEquipChange) afterEquipChange();
+          else renderTeamBar(state.team);
+        });
+      });
+    }
     if (isMain) {
       slot.style.touchAction = 'none';
       slot.addEventListener('pointerdown', (e) => {
         if (e.button !== undefined && e.button !== 0) return;
         if (e.target.closest('.team-slot-item')) return;
+        if (e.target.closest('.team-slot-evo')) return;
         e.preventDefault();
         slot.setPointerCapture(e.pointerId);
         _dragIdx = i;
@@ -4357,7 +4381,56 @@ async function playEvoAnimation(pokemon, evoData) {
 }
 
 // Show branching evolution choice and return the chosen evoData
+// One card in the branching-evolution picker. `selected` draws the highlight
+// used by the pre-set picker; the live "it's evolving now" prompt passes false.
+function buildEvoChoiceCard({ spriteUrl, name, subtitle, selected, onPick }) {
+  const idle = selected ? '#ffd76b' : '#555';
+  const card = document.createElement('div');
+  card.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;' +
+    `border:2px solid ${idle};border-radius:8px;padding:12px 16px;background:${selected ? '#2a2416' : '#1a1a1a'};` +
+    'transition:border-color 0.15s,background 0.15s;';
+  card.onmouseenter = () => { card.style.borderColor = '#fff'; card.style.background = '#2a2a2a'; };
+  card.onmouseleave = () => { card.style.borderColor = idle; card.style.background = selected ? '#2a2416' : '#1a1a1a'; };
+
+  if (spriteUrl) {
+    const img = document.createElement('img');
+    img.src = spriteUrl;
+    img.style.cssText = 'width:72px;height:72px;image-rendering:pixelated;';
+    card.appendChild(img);
+  } else {
+    const spacer = document.createElement('div');
+    spacer.textContent = '?';
+    spacer.style.cssText = "width:72px;height:72px;display:flex;align-items:center;justify-content:center;" +
+      "font-family:'Press Start 2P',monospace;font-size:24px;color:#777;";
+    card.appendChild(spacer);
+  }
+
+  const nameEl = document.createElement('div');
+  nameEl.textContent = name;
+  nameEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:8px;color:#fff;";
+
+  const subEl = document.createElement('div');
+  subEl.textContent = subtitle;
+  subEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:7px;color:#aaa;";
+
+  card.append(nameEl, subEl);
+  card.onclick = onPick;
+  return card;
+}
+
+function evoSpriteFor(pokemon, speciesId) {
+  return pokemon.isShiny
+    ? `sprites/pokemon/shiny/${speciesId}.png`
+    : `sprites/pokemon/${speciesId}.png`;
+}
+
 function showBranchingChoice(pokemon, choices) {
+  // Honour a pre-set choice (see showEvoPreferenceModal) and skip the prompt.
+  // This is also what keeps a branching evolution from stalling an unattended
+  // run: it fires from the post-battle level-up sweep, not from a node.
+  const preset = choices.find(c => c.into === pokemon.evoChoice);
+  if (preset) return Promise.resolve(preset);
+
   return new Promise(resolve => {
     const overlay  = document.getElementById('eevee-choice-overlay');
     const choicesEl = document.getElementById('eevee-choices');
@@ -4366,39 +4439,69 @@ function showBranchingChoice(pokemon, choices) {
     choicesEl.innerHTML = '';
 
     for (const evoData of choices) {
-      const spriteUrl = pokemon.isShiny
-        ? `sprites/pokemon/shiny/${evoData.into}.png`
-        : `sprites/pokemon/${evoData.into}.png`;
-
-      const card = document.createElement('div');
-      card.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:8px;cursor:pointer;' +
-        'border:2px solid #555;border-radius:8px;padding:12px 16px;background:#1a1a1a;' +
-        'transition:border-color 0.15s,background 0.15s;';
-      card.onmouseenter = () => { card.style.borderColor = '#fff'; card.style.background = '#2a2a2a'; };
-      card.onmouseleave = () => { card.style.borderColor = '#555'; card.style.background = '#1a1a1a'; };
-
-      const img = document.createElement('img');
-      img.src = spriteUrl;
-      img.style.cssText = 'width:72px;height:72px;image-rendering:pixelated;';
-
-      const nameEl = document.createElement('div');
-      nameEl.textContent = evoData.name;
-      nameEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:8px;color:#fff;";
-
-      const typeEl = document.createElement('div');
-      typeEl.textContent = evoData.types.join('/');
-      typeEl.style.cssText = "font-family:'Press Start 2P',monospace;font-size:7px;color:#aaa;";
-
-      card.append(img, nameEl, typeEl);
-      card.onclick = () => {
-        overlay.style.display = 'none';
-        resolve(evoData);
-      };
-      choicesEl.appendChild(card);
+      choicesEl.appendChild(buildEvoChoiceCard({
+        spriteUrl: evoSpriteFor(pokemon, evoData.into),
+        name: evoData.name,
+        subtitle: evoData.types.join('/'),
+        selected: false,
+        onPick: () => { overlay.style.display = 'none'; resolve(evoData); },
+      }));
     }
 
     overlay.style.display = 'flex';
   });
+}
+
+// Pre-set which branching evolution a Pokémon should take, before it gets
+// there. Stored on the instance as `evoChoice` (a species id), so saveRun
+// carries it with the run. Clearing it restores the ask-at-evolution prompt.
+function showEvoPreferenceModal(pokemon, onDone = null) {
+  const choices = BRANCHING_EVOLUTIONS[pokemon.speciesId];
+  if (!choices) return;
+  const overlay   = document.getElementById('eevee-choice-overlay');
+  const choicesEl = document.getElementById('eevee-choices');
+  const titleEl   = document.getElementById('evo-choice-title');
+  const who = pokemon.nickname || pokemon.name;
+  const lvl = choices[0]?.level;
+  if (titleEl) {
+    titleEl.innerHTML = `Plan ${who}'s evolution` +
+      (lvl ? `<br><span style="font-size:8px;color:#aaa;">Applies automatically at Lv${lvl}</span>` : '');
+  }
+  choicesEl.innerHTML = '';
+
+  const close = () => {
+    overlay.style.display = 'none';
+    if (onDone) onDone();
+  };
+
+  for (const evoData of choices) {
+    choicesEl.appendChild(buildEvoChoiceCard({
+      spriteUrl: evoSpriteFor(pokemon, evoData.into),
+      name: evoData.name,
+      subtitle: evoData.types.join('/'),
+      selected: pokemon.evoChoice === evoData.into,
+      onPick: () => {
+        pokemon.evoChoice = evoData.into;
+        if (typeof saveRun === 'function') saveRun();
+        close();
+      },
+    }));
+  }
+
+  // Opt back out of the plan.
+  choicesEl.appendChild(buildEvoChoiceCard({
+    spriteUrl: null,
+    name: 'Ask me',
+    subtitle: 'decide later',
+    selected: pokemon.evoChoice == null,
+    onPick: () => {
+      delete pokemon.evoChoice;
+      if (typeof saveRun === 'function') saveRun();
+      close();
+    },
+  }));
+
+  overlay.style.display = 'flex';
 }
 
 // Check team for pending evolutions after a won battle and play animations
@@ -4429,6 +4532,7 @@ async function checkAndEvolveTeam() {
     const oldHpRatio = pokemon.currentHp / pokemon.maxHp;
     const newSpecies = await fetchPokemonById(evo.into);
 
+    delete pokemon.evoChoice; // plan consumed — the evolved form is no longer branching
     pokemon.speciesId = evo.into;
     pokemon.name      = evo.name;
     pokemon.spriteUrl = pokemon.isShiny
@@ -4675,6 +4779,66 @@ function openAchievementsModal() {
 
 // ---- Pokedex Modal ----
 
+// ---- Type chart tab ----
+
+// The 18 types the game actually has, straight from TYPE_CHART — deliberately
+// not a hardcoded list, so it can't drift from the engine.
+function getAllTypes() {
+  return typeof TYPE_CHART !== 'undefined' ? Object.keys(TYPE_CHART) : [];
+}
+
+// Build a type's offensive and defensive breakdown straight out of TYPE_CHART.
+// Generated rather than drawn so it can never disagree with the battle engine,
+// and so it reflows at any width.
+function buildTypeChartPanels(type) {
+  const types = getAllTypes();
+  const group = (pairs, mult) => pairs.filter(([, m]) => m === mult).map(([t]) => t);
+  const chips = list => list.length
+    ? list.map(t => `<span class="type-badge type-${t.toLowerCase()}">${t}</span>`).join('')
+    : '<span class="type-chart-none">None</span>';
+
+  const off = types.map(d => [d, TYPE_CHART[type]?.[d] ?? 1]);
+  const def = types.map(a => [a, TYPE_CHART[a]?.[type] ?? 1]);
+
+  const section = (title, rows) => `
+    <div class="type-chart-panel">
+      <div class="type-chart-panel-title">${title}</div>
+      ${rows.map(([label, list]) => `
+        <div class="type-chart-row">
+          <div class="type-chart-row-label">${label}</div>
+          <div class="type-chart-row-chips">${chips(list)}</div>
+        </div>`).join('')}
+    </div>`;
+
+  return `
+    <div class="type-chart-panels">
+      ${section(`Offensive — ${type} moves`, [
+        ['Super effective (×2)', group(off, 2)],
+        ['Not very effective (×½)', group(off, 0.5)],
+        ['No effect (×0)', group(off, 0)],
+      ])}
+      ${section(`Defensive — ${type} Pokémon`, [
+        ['Weak to (×2)', group(def, 2)],
+        ['Resists (×½)', group(def, 0.5)],
+        ['Immune to (×0)', group(def, 0)],
+      ])}
+    </div>`;
+}
+
+function renderTypeChartTab(selected) {
+  const types = getAllTypes();
+  const active = types.includes(selected) ? selected : types[0];
+  const legend = types.map(t =>
+    `<button class="type-chart-pick type-badge type-${t.toLowerCase()}${t === active ? ' type-chart-pick--active' : ''}" data-type="${t}">${t}</button>`
+  ).join('');
+
+  return `
+    <div class="type-chart-tab">
+      <div class="type-chart-legend">${legend}</div>
+      <div class="type-chart-view">${buildTypeChartPanels(active)}</div>
+    </div>`;
+}
+
 async function openPokedexModal(initialTab = 'normal') {
   const existing = document.getElementById('pokedex-modal');
   if (existing) { existing.remove(); return; }
@@ -4790,11 +4954,12 @@ async function openPokedexModal(initialTab = 'normal') {
         <div class="dex-tabs">
           <button class="dex-tab" data-tab="normal">📖 Pokédex</button>
           <button class="dex-tab" data-tab="shiny">✨ Shiny</button>
+          <button class="dex-tab" data-tab="types">⚔ Types</button>
         </div>
         <span class="dex-counts" id="dex-count-label"></span>
         <button class="ach-modal-close" onclick="document.getElementById('pokedex-modal').remove()">✕</button>
       </div>
-      <div style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
+      <div id="dex-progress-block" style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
         <div style="display:flex;align-items:center;gap:8px;">
           <div style="flex:1;background:#2a0010;height:26px;overflow:hidden;position:relative;border:2px solid #550000;">
             <div id="dex-progress-bar" style="height:100%;background:repeating-linear-gradient(60deg,#cc1111 0px,#cc1111 16px,#ee3333 16px,#ee3333 32px);transition:width 0.3s;width:0%"></div>
@@ -4812,9 +4977,29 @@ async function openPokedexModal(initialTab = 'normal') {
       <div class="dex-grid" id="dex-grid-content"></div>
     </div>`;
 
+  function showTypeChart(selected) {
+    const content = document.getElementById('dex-grid-content');
+    content.innerHTML = renderTypeChartTab(selected);
+    content.querySelectorAll('.type-chart-pick').forEach(btn =>
+      btn.addEventListener('click', () => showTypeChart(btn.dataset.type)));
+  }
+
   function switchTab(tab) {
     modal.querySelectorAll('.dex-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    modal.querySelector('.dex-modal-box').classList.toggle('shiny-dex-box', tab === 'shiny');
+    const box = modal.querySelector('.dex-modal-box');
+    box.classList.toggle('shiny-dex-box', tab === 'shiny');
+    // The type chart is a reference page, not a collection: no caught-counts,
+    // no progress bars, and it gets a wider box because the charts are wide.
+    box.classList.toggle('types-dex-box', tab === 'types');
+    // Inline display:flex on that block beats the [hidden] UA rule, so set
+    // display directly rather than toggling the attribute.
+    document.getElementById('dex-progress-block').style.display = (tab === 'types') ? 'none' : 'flex';
+    if (tab === 'types') {
+      document.getElementById('dex-count-label').textContent = '';
+      modal.onclick = null;
+      showTypeChart(getAllTypes()[0]);
+      return;
+    }
     const { grid, count } = tab === 'shiny' ? buildShinyGrid() : buildNormalGrid();
     document.getElementById('dex-grid-content').innerHTML = grid;
 
@@ -4973,10 +5158,18 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
   (async () => {
     const { chain } = buildEvoChain(speciesId);
 
-    async function renderEvoNode(node) {
-      const poke = await fetchPokemonById(node.id);
+    // Synchronous: names, sprites and types all come from the local pokedex
+    // bundle. This used to await fetchPokemonById() per node, which meant a
+    // PokeAPI round-trip each just for a name and a sprite — slow, and empty
+    // offline. Local sprites first, matching the dex grid; the bundle's CDN
+    // url is only the onerror fallback.
+    function renderEvoNode(node) {
       if (!document.getElementById('dex-detail-evo')) return null;
       const isCurrent = node.id === speciesId;
+      const bundleName = getSpeciesName(node.id);
+      const name = (bundleName && !bundleName.startsWith('#')) ? bundleName : (node.name || bundleName);
+      const types = typeof getSpeciesTypes === 'function' ? getSpeciesTypes(node.id) : [];
+      const cdnUrl = getStaticPokedexEntry(node.id)?.spriteUrl || '';
 
       const wrap = document.createElement('div');
       wrap.className = 'dex-evo-forward';
@@ -4985,13 +5178,27 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
       nodeEl.className = 'dex-evo-node' + (isCurrent ? ' dex-evo-node--current' : '');
       const img = document.createElement('img');
       img.className = 'dex-evo-sprite';
-      img.src = poke?.spriteUrl || `sprites/pokemon/${node.id}.png`;
-      img.alt = poke?.name || '';
+      img.src = `sprites/pokemon/${node.id}.png`;
+      img.alt = name;
+      if (cdnUrl) {
+        img.onerror = () => { img.onerror = null; img.src = cdnUrl; };
+      }
       const nameEl = document.createElement('div');
       nameEl.className = 'dex-evo-name';
-      nameEl.textContent = poke?.name || '';
+      nameEl.textContent = name;
       nodeEl.appendChild(img);
       nodeEl.appendChild(nameEl);
+      if (types.length) {
+        const typesEl = document.createElement('div');
+        typesEl.className = 'dex-evo-types';
+        for (const t of types) {
+          const chip = document.createElement('span');
+          chip.className = `type-badge type-${String(t).toLowerCase()}`;
+          chip.textContent = t;
+          typesEl.appendChild(chip);
+        }
+        nodeEl.appendChild(typesEl);
+      }
       wrap.appendChild(nodeEl);
 
       if (node.evolvesInto.length > 0) {
@@ -5010,7 +5217,7 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
         const childrenEl = document.createElement('div');
         childrenEl.className = 'dex-evo-children' + (node.evolvesInto.length > 1 ? ' dex-evo-branch' : '');
 
-        const childNodes = await Promise.all(node.evolvesInto.map(child => renderEvoNode(child)));
+        const childNodes = node.evolvesInto.map(child => renderEvoNode(child));
         if (!document.getElementById('dex-detail-evo')) return null;
         for (const childEl of childNodes) {
           if (childEl) childrenEl.appendChild(childEl);
@@ -5023,7 +5230,7 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
 
     const evoEl = document.getElementById('dex-detail-evo');
     if (!evoEl) return;
-    const chainEl = await renderEvoNode(chain);
+    const chainEl = renderEvoNode(chain);
     const evoContainer = document.getElementById('dex-detail-evo');
     if (evoContainer && chainEl) {
       evoContainer.innerHTML = '';

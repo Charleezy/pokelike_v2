@@ -1099,6 +1099,47 @@ function getSilverHoverLabel() {
          teamHtml;
 }
 
+// Type chips for a tooltip team row. Types are always the modern 18-type set,
+// even in older-gen runs, so there's no era lookup here. Returns '' when the
+// pokedex bundle hasn't loaded or the species isn't in it (form slugs), so the
+// row degrades to name + level rather than breaking.
+function typeBadgesHtml(speciesId) {
+  const types = typeof getSpeciesTypes === 'function' ? getSpeciesTypes(speciesId) : [];
+  if (!types || !types.length) return '';
+  const chips = types
+    .map(t => `<span class="type-badge type-${String(t).toLowerCase()}">${t}</span>`)
+    .join('');
+  return `<span class="tt-poke-types">${chips}</span>`;
+}
+
+// Trainer tooltip. Shows the actual roster when planTrainerTeam (game.js) can
+// derive one — it uses a node-keyed seeded rng, so building the preview costs
+// the run's rng stream nothing and the preview always matches the fight. Falls
+// back to the archetype's specialty blurb for the rare poolless archetype.
+function trainerNodeLabel(node, isGen2Mode) {
+  const who = (node.trainerSprite && TRAINER_SPRITE_NAMES[node.trainerSprite])
+    ? TRAINER_SPRITE_NAMES[node.trainerSprite]
+    : 'Trainer Battle';
+  const plan = typeof planTrainerTeam === 'function' ? planTrainerTeam(node) : null;
+
+  if (!plan || !plan.ids?.length) {
+    const specialty = (isGen2Mode && TRAINER_SPECIALTIES_GEN2[node.trainerSprite])
+      || TRAINER_SPECIALTIES[node.trainerSprite] || 'Various Pokemon';
+    return `<div class="tt-title">${who}</div><div class="tt-sub">+2 Levels — ${specialty}</div>`;
+  }
+
+  const rows = plan.ids.map(id => `
+    <div class="tt-poke-row">
+      <img class="tt-poke-sprite" src="sprites/pokemon/${id}.png" onerror="this.style.visibility='hidden'">
+      <div class="tt-poke-info">
+        <span class="tt-poke-name">${typeof getSpeciesName === 'function' ? getSpeciesName(id) : `#${id}`}</span>
+        ${typeBadgesHtml(id)}
+      </div>
+      <span class="tt-poke-lv">Lv${plan.level}</span>
+    </div>`).join('');
+  return `<div class="tt-title">${who} — +2 Levels</div><div class="tt-team">${rows}</div>`;
+}
+
 function getNodeLabel(node) {
   if (node.visited) return 'Visited';
   if (node.type === NODE_TYPES.BOSS) {
@@ -1119,7 +1160,10 @@ function getNodeLabel(node) {
       const teamHtml = leader.team.map(p => `
         <div class="tt-poke-row">
           <img class="tt-poke-sprite" src="sprites/pokemon/${p.speciesId}.png" onerror="this.style.visibility='hidden'">
-          <span class="tt-poke-name">${p.name}</span>
+          <div class="tt-poke-info">
+            <span class="tt-poke-name">${p.name}</span>
+            ${typeBadgesHtml(p.speciesId)}
+          </div>
           ${p.heldItem && typeof itemIconHtml === 'function' ? `<span class="tt-poke-item">${itemIconHtml(p.heldItem, 16)}</span>` : ''}
           <span class="tt-poke-lv">Lv${p.level}</span>
         </div>`).join('');
@@ -1143,10 +1187,7 @@ function getNodeLabel(node) {
     [NODE_TYPES.ITEM]:       'Item',
     [NODE_TYPES.QUESTION]:   'Random Event',
     [NODE_TYPES.POKECENTER]: 'Pokemon Center',
-    [NODE_TYPES.TRAINER]:    (node.trainerSprite && TRAINER_SPRITE_NAMES[node.trainerSprite])
-      ? `<div class="tt-title">${TRAINER_SPRITE_NAMES[node.trainerSprite]}</div>` +
-        `<div class="tt-sub">+2 Levels — ${(isGen2Mode && TRAINER_SPECIALTIES_GEN2[node.trainerSprite]) || TRAINER_SPECIALTIES[node.trainerSprite] || 'Various Pokemon'}</div>`
-      : 'Trainer Battle — +2 Levels',
+    [NODE_TYPES.TRAINER]:    trainerNodeLabel(node, isGen2Mode),
     [NODE_TYPES.LEGENDARY]:  'Legendary Pokemon',
     [NODE_TYPES.MOVE_TUTOR]: 'Move Tutor',
     [NODE_TYPES.TRADE]:      'Trade — swap a Pokémon for one 3 levels higher',

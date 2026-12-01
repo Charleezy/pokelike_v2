@@ -108,6 +108,7 @@ function loadRun() {
     if (typeof cleanDexName === 'function' && Array.isArray(state.team)) {
       for (const p of state.team) if (p && p.name) p.name = cleanDexName(p.name);
     }
+    if (typeof stripRetiredItems === 'function') stripRetiredItems(state);
     return true;
   } catch { return false; }
 }
@@ -998,7 +999,10 @@ function getEncounterMapIndex() {
 }
 
 // Returns a level scaled to the node's layer.
-function getLevelForNode(node) {
+// `rnd` lets a caller supply its own generator (planTrainerTeam passes a
+// node-keyed one) so a level can be derived without advancing the run's
+// rng stream. Defaults to the run stream for every normal caller.
+function getLevelForNode(node, rnd = rng) {
   if (state.isEndlessMode) {
     // Endless R1M1: level exactly equals layer number (1–7), no spread
     if (endlessState.regionNumber === 1 && endlessState.mapIndexInRegion === 0) return node.layer;
@@ -1006,7 +1010,7 @@ function getLevelForNode(node) {
     const t = Math.min(1, Math.max(0, (node.layer - 1) / 6)); // 0.0 at layer 1, 1.0 at layer 7
     const base = Math.round(minL + t * (maxL - minL));
     const spread = Math.max(1, Math.round((maxL - minL) / 8));
-    return Math.min(maxL, Math.max(minL, base + Math.floor(rng() * spread)));
+    return Math.min(maxL, Math.max(minL, base + Math.floor(rnd() * spread)));
   }
   // Map 1 floor: the ladder's natural start (level 1-2, minus the early-map
   // reduction) produced level-1 wilds against a level-5 starter. Early nodes
@@ -1035,7 +1039,7 @@ function getLevelForNode(node) {
   const t = Math.min(1, Math.max(0, (node.layer - 1) / 6));
   const base = Math.round(minL + t * (_ceil - minL));
   const spread = Math.max(1, Math.round((_ceil - minL) / 8));
-  return Math.min(_ceil, Math.max(_mapFloor, Math.max(minL, base + Math.floor(rng() * spread))));
+  return Math.min(_ceil, Math.max(_mapFloor, Math.max(minL, base + Math.floor(rnd() * spread))));
 }
 
 async function doBattleNode(node) {
@@ -1077,7 +1081,7 @@ async function doBattleNode(node) {
   const rawId = rawSpecies.id ?? rawSpecies.speciesId;
   const evoId = resolveEvoForLevel(rawId, level);
   const enemySpecies = evoId !== rawId ? (await fetchPokemonById(evoId) || rawSpecies) : rawSpecies;
-  const enemy = createInstance(enemySpecies, level, false, getMoveТierForMap(state.currentMap));
+  const enemy = createInstance(enemySpecies, level, false, getMoveTierForMap(state.currentMap));
   const titleEl = document.getElementById('battle-title');
   const subEl = document.getElementById('battle-subtitle');
   if (titleEl) titleEl.textContent = `Wild ${enemy.name} appeared!`;
@@ -1246,7 +1250,7 @@ async function doSilverNode(node) {
   );
   const encData = encounters[encounterIdx];
   // Move tier scales with the current map so enc 0 isn't slammed with T2 moves.
-  const rivalTier = getMoveТierForMap(state.currentMap);
+  const rivalTier = getMoveTierForMap(state.currentMap);
   const enemyTeam = encData.team.map(p => ({
     ...createInstance(p, p.level, false, rivalTier),
     heldItem: p.heldItem || null,
@@ -1470,7 +1474,7 @@ async function doCatchNode(node) {
     }
     choices = choices.slice(0, hasPerk('catch_expert') ? 4 : 3);
 
-    instances = choices.map(sp => createInstance(sp, sp._legendary ? level + 5 : level, rng() < shinyRollOdds(), getMoveТierForMap(state.currentMap)));
+    instances = choices.map(sp => createInstance(sp, sp._legendary ? level + 5 : level, rng() < shinyRollOdds(), getMoveTierForMap(state.currentMap)));
 
     state.savedCatch = { nodeId: node.id, instances, rerollPool, level };
     saveRun();
@@ -1526,7 +1530,7 @@ async function doCatchNode(node) {
         // Remove picked from pool so subsequent rerolls can't get the same pokemon
         const pickIdx = rerollPool.indexOf(pick);
         if (pickIdx !== -1) rerollPool.splice(pickIdx, 1);
-        const newInst = createInstance(pick, level, rng() < shinyRollOdds(), getMoveТierForMap(state.currentMap));
+        const newInst = createInstance(pick, level, rng() < shinyRollOdds(), getMoveTierForMap(state.currentMap));
         instances[slotIdx] = newInst;
         choicesEl.replaceChild(renderCatchSlot(newInst, slotIdx), choicesEl.children[slotIdx]);
       });
@@ -2046,6 +2050,7 @@ async function applyEvolution(pokemon) {
   const oldHpRatio = pokemon.currentHp / pokemon.maxHp;
   const newSpecies = await fetchPokemonById(evo.into);
 
+  delete pokemon.evoChoice; // plan consumed — the evolved form is no longer branching
   pokemon.speciesId = evo.into;
   pokemon.name      = evo.name;
   pokemon.spriteUrl = pokemon.isShiny
@@ -2093,7 +2098,7 @@ function instanceFromStatic(id, level, shiny = false) {
   if (!e) return null;
   const inst = createInstance(
     { id, name: e.name, types: e.types, baseStats: applyEraStats(id, e.baseStats) },
-    level, shiny, getMoveТierForMap(state.currentMap));
+    level, shiny, getMoveTierForMap(state.currentMap));
   if (typeof loadBuffsIntoPokemon === 'function') loadBuffsIntoPokemon(inst);
   return inst;
 }
@@ -2556,7 +2561,26 @@ const TRAINER_BATTLE_CONFIG = {
 const TRAINER_TEAM_SIZES    = [1, 2, 2, 3, 3, 4, 4, 5, 6];
 const TRAINER_LEVEL_OFFSETS = [-3, -3, -2, -1, -1, -1, -1, -2, -4];
 
-async function doTrainerNode(node) {
+// A node's own rng seed: stable for the life of the run, independent of how
+// much of the main stream has been consumed.
+function nodeSeed(node) {
+  let h = ((state.runSeed ?? 0) ^ 0x5bf03635) >>> 0;
+  const s = String(node?.id ?? '');
+  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) >>> 0;
+  return h >>> 0;
+}
+
+// Work out a trainer's roster WITHOUT touching the run's rng, so the map can
+// show it on hover before you commit to the fight. Uses a node-keyed seeded
+// stream (same trick endless.js uses for region rolls) and caches the result on
+// the node, so the preview and the actual battle can never disagree and a
+// reload keeps the same roster.
+// Returns null for the rare archetype with no species pool — that path rolls
+// from the async encounter tables and stays unpreviewable.
+function planTrainerTeam(node) {
+  if (!node) return null;
+  if (node.trainerPlan) return node.trainerPlan;
+
   const key = node.trainerSprite || 'aceTrainer';
   const config = TRAINER_BATTLE_CONFIG[key] || TRAINER_BATTLE_CONFIG.aceTrainer;
   let teamSize;
@@ -2569,39 +2593,66 @@ async function doTrainerNode(node) {
   }
   const levelOffset = state.isEndlessMode ? 0
     : TRAINER_LEVEL_OFFSETS[Math.min(state.currentMap, TRAINER_LEVEL_OFFSETS.length - 1)];
-  const level = Math.max(1, getLevelForNode(node) + levelOffset);
-  const moveTier = getMoveТierForMap(state.currentMap);
+  // One generator for the whole plan — the level roll and the pool shuffle both
+  // draw from it, in this order, so the plan is reproducible from the node id.
+  const nodeRng = seededRng(nodeSeed(node));
+  const level = Math.max(1, getLevelForNode(node, nodeRng) + levelOffset);
 
-  let speciesList;
   // Gen 3 archetypes without a gen3Pool fall through to the map's random BST
   // pool (which is already gen-range-correct) — never to the Gen 1 pool.
   const _tRunGen = getRunGen();
   const activePool = _tRunGen === '3' ? (config.gen3Pool || null)
     : (_tRunGen === '4' || _tRunGen === '5') ? archetypeGenPool(key, GEN_RUN_CONFIG[_tRunGen].catch)
     : (state.gen2Mode && config.gen2Pool) ? config.gen2Pool : config.pool;
-  if (activePool) {
-    // Dedupe pool, filter out evolved forms the battle level can't reach, then shuffle
-    const eligible = [...new Set(activePool)]
-      .filter(id => minLevelForSpecies(id) <= level);
-    const raw = eligible.length ? eligible : [...new Set(activePool)]; // fallback: use full pool
-    // Collapse evolution chains: at high level, e.g. Zubat/Golbat/Crobat all
-    // resolve to Crobat, which would let a trainer roll 3 of the same mon.
-    // Keep one pool entry per distinct evolved species.
-    const seenEvolved = new Set();
-    const pool = [];
-    for (const id of raw) {
-      const ev = resolveEvoForLevel(id, level);
-      if (seenEvolved.has(ev)) continue;
-      seenEvolved.add(ev);
-      pool.push(id);
-    }
-    const shuffled = [...pool];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    const ids = Array.from({ length: teamSize }, (_, i) => resolveEvoForLevel(shuffled[i % shuffled.length], level));
-    const fetched = await Promise.all(ids.map(id => fetchPokemonById(id)));
+  if (!activePool) return null;
+
+  // Dedupe pool, filter out evolved forms the battle level can't reach, then shuffle
+  const eligible = [...new Set(activePool)]
+    .filter(id => minLevelForSpecies(id) <= level);
+  const raw = eligible.length ? eligible : [...new Set(activePool)]; // fallback: use full pool
+  // Collapse evolution chains: at high level, e.g. Zubat/Golbat/Crobat all
+  // resolve to Crobat, which would let a trainer roll 3 of the same mon.
+  // Keep one pool entry per distinct evolved species.
+  const seenEvolved = new Set();
+  const pool = [];
+  for (const id of raw) {
+    const ev = resolveEvoForLevel(id, level);
+    if (seenEvolved.has(ev)) continue;
+    seenEvolved.add(ev);
+    pool.push(id);
+  }
+  const shuffled = [...pool];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(nodeRng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const ids = Array.from({ length: teamSize },
+    (_, i) => resolveEvoForLevel(shuffled[i % shuffled.length], level));
+
+  node.trainerPlan = { ids, level, name: config.name };
+  return node.trainerPlan;
+}
+
+async function doTrainerNode(node) {
+  const key = node.trainerSprite || 'aceTrainer';
+  const config = TRAINER_BATTLE_CONFIG[key] || TRAINER_BATTLE_CONFIG.aceTrainer;
+  const plan = planTrainerTeam(node);
+  let teamSize;
+  if (state.isEndlessMode) {
+    const slot = (endlessState.regionNumber - 1) * 3 + endlessState.mapIndexInRegion;
+    const bossSize = ENDLESS_TEAM_SIZES[slot] ?? 4;
+    teamSize = Math.max(1, bossSize - 1);
+  } else {
+    teamSize = TRAINER_TEAM_SIZES[Math.min(state.currentMap, TRAINER_TEAM_SIZES.length - 1)];
+  }
+  const levelOffset = state.isEndlessMode ? 0
+    : TRAINER_LEVEL_OFFSETS[Math.min(state.currentMap, TRAINER_LEVEL_OFFSETS.length - 1)];
+  const level = plan ? plan.level : Math.max(1, getLevelForNode(node) + levelOffset);
+  const moveTier = getMoveTierForMap(state.currentMap);
+
+  let speciesList;
+  if (plan) {
+    const fetched = await Promise.all(plan.ids.map(id => fetchPokemonById(id)));
     speciesList = fetched.filter(Boolean);
   } else {
     // Request enough choices to fill the (now larger) team, wrapping if the
@@ -2756,7 +2807,7 @@ function doMoveTutorNode(node) {
         <span class="equip-item-icon" style="font-size:28px;">♪</span>
         <div>
           <div class="equip-item-name">Move Tutor</div>
-          <div class="equip-item-desc">Teach one Pokémon a more powerful move.</div>
+          <div class="equip-item-desc">Upgrade every move one Pokémon knows.</div>
         </div>
       </div>
       <div class="equip-pokemon-list">${rows}</div>
@@ -2772,17 +2823,32 @@ function doMoveTutorNode(node) {
   };
 
   modal.querySelectorAll('button[data-tutor]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', () => {
       const idx = parseInt(btn.dataset.tutor);
       const pokemon = state.team[idx];
-      const type = await pickMoveToUpgrade(pokemon);
-      if (!type) return; // cancelled — keep the tutor open
-      upgradeMoveTier(pokemon, type);
-      const newMove = getMovesForPokemon(pokemon).find(m => m.type === type) || {};
+      // Upgrade EVERY move still below max tier, not one. A Pokémon gets one
+      // move per type, so a dual-type learns both. The game this was cloned
+      // from gave each Pokémon a single move, which made "pick a move" a
+      // non-choice; here it was quietly halving what a tutor was worth.
+      const types = [...new Set(
+        getMovesForPokemon(pokemon)
+          .filter(m => !m.noDamage && (m.tier ?? 0) < 2)
+          .map(m => m.type)
+      )];
+      if (!types.length) return; // button shouldn't exist, but don't burn the node
+      types.forEach(t => upgradeMoveTier(pokemon, t));
+      // Re-read after upgrading — the tier bump changes which move is returned.
+      const learned = getMovesForPokemon(pokemon)
+        .filter(m => types.includes(m.type))
+        .map(m => m.name)
+        .filter(Boolean);
+      const moveList = learned.length > 1
+        ? `${learned.slice(0, -1).join(', ')} and ${learned[learned.length - 1]}`
+        : (learned[0] || 'a stronger move');
       modal.remove();
       advanceFromNode(state.map, node.id);
       showMapScreen();
-      showMapNotification(`${pokemon.nickname || pokemon.name} learned ${newMove.name || 'a stronger move'}!`);
+      showMapNotification(`${pokemon.nickname || pokemon.name} learned ${moveList}!`);
     });
   });
 
@@ -2826,7 +2892,7 @@ async function doTradeNode(node) {
       const species = choices[Math.floor(rng() * choices.length)];
       if (!species) { advanceFromNode(state.map, node.id); showMapScreen(); return; }
       const offerLevel = Math.min(100, mine.level + (hasPerk('trader') ? 5 : 3));
-      const offer = createInstance(species, offerLevel, rng() < shinyRollOdds(), Math.max(getMoveТierForMap(state.currentMap), mine.moveTier ?? 0));
+      const offer = createInstance(species, offerLevel, rng() < shinyRollOdds(), Math.max(getMoveTierForMap(state.currentMap), mine.moveTier ?? 0));
       const released = state.team[idx];
       if (released.heldItem) state.items.push(released.heldItem);
       loadBuffsIntoPokemon(offer);
@@ -2867,7 +2933,7 @@ async function doShinyNode(node) {
   const species = choices[0];
   if (!species) { advanceFromNode(state.map, node.id); showMapScreen(); return; }
 
-  const shiny = createInstance(species, level, true, getMoveТierForMap(state.currentMap));
+  const shiny = createInstance(species, level, true, getMoveTierForMap(state.currentMap));
   loadBuffsIntoPokemon(shiny);
 
   const shinyCaught = !!(getShinyDex()[shiny.speciesId]);

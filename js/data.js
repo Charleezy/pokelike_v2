@@ -153,7 +153,7 @@ const MOVE_POOL = {
                          {name:'Moonblast',         power:130, desc:'Borrows the overwhelming power of the moon to blast the foe.'}] },
 };
 
-function getMoveТierForMap(mapIndex) {
+function getMoveTierForMap(mapIndex) {
   return mapIndex <= 2 ? 0 : 1;
 }
 
@@ -185,17 +185,13 @@ function getBestMove(types, baseStats, speciesId, moveTier = 1, heldItem = null)
     }
   }
 
-  // Metronome: dual-type holder attacks with its OTHER type — the one the
-  // default picker skips. Derived from the resolved defaultType so it works
-  // even when the default comes from a special case or a type-pool skip
-  // (e.g. Lanturn defaults to Electric, so Metronome gives it Water).
-  // The +20% damage boost is applied in calcDamage.
-  if (heldItem?.id === 'metronome' && types && types.length >= 2) {
-    const otherType = types.map(capitalize).find(cap => cap !== defaultType);
-    const move = otherType ? moveForType(otherType) : null;
-    if (move) return move;
-  }
-
+  // No held item changes which move is picked. The Metronome item used to
+  // force a dual-type holder onto its OTHER type here — a carry-over from the
+  // game this was cloned from, where a Pokémon had exactly one move and that
+  // swap was the only way to reach its second type. This version gives every
+  // Pokémon one move PER type (getMovesForPokemon), so the item had no reason
+  // to exist and has been retired. `heldItem` stays on the signature as the
+  // hook for any future item that does want a say in move choice.
   return moveForType(defaultType) || { name: 'Tackle', power: 40, type: 'Normal', isSpecial: false };
 }
 
@@ -783,7 +779,6 @@ const ITEM_POOL = [
   { id: 'life_orb',           name: 'Life Orb',           desc: '+30% damage; holder loses 10% max HP per hit',                       icon: '🔮' },
   { id: 'choice_band',        name: 'Choice Band',        desc: '+40% physical damage, -20% DEF',                                     icon: '🎀' },
   { id: 'choice_specs',       name: 'Choice Specs',       desc: '+30% special damage',                                                icon: '👓' },
-  { id: 'metronome',          name: 'Metronome',          desc: 'Dual-type holder uses its OTHER type for attacks; +20% damage on all moves', icon: '🎵' },
   { id: 'scope_lens',         name: 'Scope Lens',         desc: '20% crit chance (+50% damage on crit)',                              icon: '🔭' },
   { id: 'rocky_helmet',       name: 'Rocky Helmet',       desc: 'Attacker takes 12% of their max HP on each hit',                     icon: '⛑️' },
   { id: 'shell_bell',         name: 'Shell Bell',         desc: 'Heal 15% of damage dealt',                                           icon: '🐚' },
@@ -2719,6 +2714,22 @@ function incrementEliteWins() {
 
 // Returns an <img> for the item's official sprite, falling back to its emoji if the sprite 404s.
 // Items can override the URL with `iconUrl` for sprites not hosted on PokeAPI.
+// Items that no longer exist. A save made before one was retired still holds a
+// full item object, which would otherwise sit in the bag (or a held slot)
+// advertising an effect the code no longer applies — so strip them on load.
+const RETIRED_ITEM_IDS = new Set(['metronome']);
+function stripRetiredItems(container) {
+  if (!container) return;
+  if (Array.isArray(container.items)) {
+    container.items = container.items.filter(it => !RETIRED_ITEM_IDS.has(it?.id));
+  }
+  if (Array.isArray(container.team)) {
+    for (const p of container.team) {
+      if (p?.heldItem && RETIRED_ITEM_IDS.has(p.heldItem.id)) p.heldItem = null;
+    }
+  }
+}
+
 function itemIconHtml(item, size = 24) {
   const slug = item.id.replace(/_/g, '-');
   const url = item.iconUrl || `sprites/items/${slug}.png`;
