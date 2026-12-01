@@ -368,21 +368,23 @@ surfacing information that's already in the data, **without changing how battles
         `node.trainerSprite`). Deterministic and hover becomes a plain data read, but it changes
         rng ordering once — a one-time balance shift — and adds a `state` field, so it needs the
         additive-with-defaults treatment that `AGENTS.md` calls for.
-- [ ] **Types on the evolution chain in the Pokédex.** Mostly already built: the dex detail
-      modal renders a full chain with sprites, names, evolution levels and proper branching —
+- [x] **Types on the evolution chain in the Pokédex.** Done. The chain itself already existed —
       `buildEvoChain` (`js/data.js:1215`) walks back to the base species and returns a recursive
-      `evolvesInto` tree, and `renderEvoNode` (`js/ui.js:4976`) draws it, with
-      `.dex-evo-branch` already handling multi-branch lines. Eevee's 8 branches render today.
-      The actual gap is **type badges per node** — same `.type-badge` treatment just added to the
-      boss hover. `getSpeciesTypes` reads the local bundle, so this needs no network.
-      Two wrinkles found while looking:
-  - [ ] The level label uses `node.evolvesInto[0].level` for the whole branch set
-        (`js/ui.js:5002`). Every Eevee branch is level 20 so it's right today, but it would
-        silently mislabel a branching line whose branches differ.
-  - [ ] `renderEvoNode` does `await fetchPokemonById(node.id)` **per node** just for name and
-        sprite — a PokeAPI call each, which is slow and breaks offline (see Phase 1). The local
-        bundle already has both, and `BRANCHING_EVOLUTIONS` even carries `name` and `types`
-        inline (`js/data.js:2458`). Worth dropping the fetch while adding types.
+      `evolvesInto` tree, and `renderEvoNode` (`js/ui.js`) draws it with levels and
+      `.dex-evo-branch` handling multi-branch lines, so Eevee's 8 branches already rendered.
+      Each node now carries type chips under the name, same `.type-badge` treatment as the boss
+      hover.
+  - [x] **Dropped the per-node PokeAPI fetch** at the same time. `renderEvoNode` used to
+        `await fetchPokemonById(node.id)` for every node just to get a name and sprite — 8
+        round-trips to draw Eevee, and nothing at all offline. Names and types now come from the
+        local bundle via `getSpeciesName` / `getSpeciesTypes`, and sprites use
+        `sprites/pokemon/{id}.png` (matching the dex grid's own convention) with the bundle's CDN
+        url as an `onerror` fallback. The whole chain is now synchronous: verified that all 8
+        Eevee nodes render with zero network calls during the call.
+  - [ ] Still open: the level label uses `node.evolvesInto[0].level` for a whole branch set.
+        Verified latent, not live — all 11 entries in `BRANCHING_EVOLUTIONS` have uniform levels
+        within their set, so nothing is mislabelled today. It would break the moment a branching
+        line with differing levels is added.
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.

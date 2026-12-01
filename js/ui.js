@@ -4973,10 +4973,18 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
   (async () => {
     const { chain } = buildEvoChain(speciesId);
 
-    async function renderEvoNode(node) {
-      const poke = await fetchPokemonById(node.id);
+    // Synchronous: names, sprites and types all come from the local pokedex
+    // bundle. This used to await fetchPokemonById() per node, which meant a
+    // PokeAPI round-trip each just for a name and a sprite — slow, and empty
+    // offline. Local sprites first, matching the dex grid; the bundle's CDN
+    // url is only the onerror fallback.
+    function renderEvoNode(node) {
       if (!document.getElementById('dex-detail-evo')) return null;
       const isCurrent = node.id === speciesId;
+      const bundleName = getSpeciesName(node.id);
+      const name = (bundleName && !bundleName.startsWith('#')) ? bundleName : (node.name || bundleName);
+      const types = typeof getSpeciesTypes === 'function' ? getSpeciesTypes(node.id) : [];
+      const cdnUrl = getStaticPokedexEntry(node.id)?.spriteUrl || '';
 
       const wrap = document.createElement('div');
       wrap.className = 'dex-evo-forward';
@@ -4985,13 +4993,27 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
       nodeEl.className = 'dex-evo-node' + (isCurrent ? ' dex-evo-node--current' : '');
       const img = document.createElement('img');
       img.className = 'dex-evo-sprite';
-      img.src = poke?.spriteUrl || `sprites/pokemon/${node.id}.png`;
-      img.alt = poke?.name || '';
+      img.src = `sprites/pokemon/${node.id}.png`;
+      img.alt = name;
+      if (cdnUrl) {
+        img.onerror = () => { img.onerror = null; img.src = cdnUrl; };
+      }
       const nameEl = document.createElement('div');
       nameEl.className = 'dex-evo-name';
-      nameEl.textContent = poke?.name || '';
+      nameEl.textContent = name;
       nodeEl.appendChild(img);
       nodeEl.appendChild(nameEl);
+      if (types.length) {
+        const typesEl = document.createElement('div');
+        typesEl.className = 'dex-evo-types';
+        for (const t of types) {
+          const chip = document.createElement('span');
+          chip.className = `type-badge type-${String(t).toLowerCase()}`;
+          chip.textContent = t;
+          typesEl.appendChild(chip);
+        }
+        nodeEl.appendChild(typesEl);
+      }
       wrap.appendChild(nodeEl);
 
       if (node.evolvesInto.length > 0) {
@@ -5010,7 +5032,7 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
         const childrenEl = document.createElement('div');
         childrenEl.className = 'dex-evo-children' + (node.evolvesInto.length > 1 ? ' dex-evo-branch' : '');
 
-        const childNodes = await Promise.all(node.evolvesInto.map(child => renderEvoNode(child)));
+        const childNodes = node.evolvesInto.map(child => renderEvoNode(child));
         if (!document.getElementById('dex-detail-evo')) return null;
         for (const childEl of childNodes) {
           if (childEl) childrenEl.appendChild(childEl);
@@ -5023,7 +5045,7 @@ function openDexDetailModal(speciesId, name, spriteUrl, shinySpriteUrl, types) {
 
     const evoEl = document.getElementById('dex-detail-evo');
     if (!evoEl) return;
-    const chainEl = await renderEvoNode(chain);
+    const chainEl = renderEvoNode(chain);
     const evoContainer = document.getElementById('dex-detail-evo');
     if (evoContainer && chainEl) {
       evoContainer.innerHTML = '';

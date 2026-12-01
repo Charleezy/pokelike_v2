@@ -2521,6 +2521,18 @@ body.dark-mode #badge-count-panel {
 .dex-evo-node--current > .dex-evo-name {
   color: #ffe066;
 }
+.dex-evo-types {
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+  flex-wrap: wrap;
+  max-width: 60px;
+}
+.dex-evo-types .type-badge {
+  font-size: 6px;
+  padding: 1px 3px;
+  letter-spacing: 0;
+}
 .dex-evo-arrow-wrap {
   display: flex;
   flex-direction: column;
