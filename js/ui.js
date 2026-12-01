@@ -25,13 +25,23 @@ const _itemTooltip = (() => {
       if (isTouchUI()) {
         t.classList.add('docked');
         t.style.left = ''; t.style.top = '';
-      } else {
-        t.classList.remove('docked');
-        t.style.left = x + 'px'; t.style.top = y + 'px';
+        t.classList.add('visible');
+        return;
       }
+      t.classList.remove('docked', 'below');
+      t.style.left = x + 'px'; t.style.top = y + 'px';
       t.classList.add('visible');
+      // The tooltip is centred above the cursor by a CSS transform, so near an
+      // edge it used to run off-screen and lose its text. Measure and correct:
+      // flip below the cursor when it would overflow the top, and keep it
+      // horizontally inside the viewport.
+      const r = t.getBoundingClientRect();
+      if (r.top < 4) t.classList.add('below');
+      const half = r.width / 2;
+      const clampedX = Math.min(Math.max(x, half + 4), window.innerWidth - half - 4);
+      if (clampedX !== x) t.style.left = clampedX + 'px';
     },
-    hide() { const t = get(); if (t) t.classList.remove('visible', 'docked'); },
+    hide() { const t = get(); if (t) t.classList.remove('visible', 'docked', 'below'); },
   };
 })();
 
@@ -121,6 +131,48 @@ function renderHpBar(current, max) {
           <span class="hp-text">${Math.max(0,current)}/${max}</span>`;
 }
 
+// "What does this become, and when?" — shown on every Pokémon card, so it
+// covers the team hover card, starter pick, catch offers, trades and swaps.
+// All data is local (EVOLUTIONS / BRANCHING_EVOLUTIONS + the pokedex bundle),
+// so this never touches the network. Returns '' for a final-stage Pokémon.
+function renderEvoPreview(pokemon) {
+  if (typeof EVOLUTIONS === 'undefined') return '';
+  const id = pokemon.speciesId;
+  const branches = (typeof BRANCHING_EVOLUTIONS !== 'undefined' && BRANCHING_EVOLUTIONS[id]) || null;
+  const linear = EVOLUTIONS[id];
+  if (!branches && (!linear || linear.into === id)) return '';
+
+  const planned = branches && branches.find(b => b.into === pokemon.evoChoice);
+  const targets = planned ? [planned] : (branches || [linear]);
+  const level = (branches ? branches[0]?.level : linear.level);
+  const blocked = pokemon.heldItem?.id === 'eviolite';
+
+  const shown = targets.slice(0, 3);
+  const extra = targets.length - shown.length;
+  const entries = shown.map(t => {
+    const types = typeof getSpeciesTypes === 'function' ? getSpeciesTypes(t.into) : [];
+    const chips = types.map(ty =>
+      `<span class="type-badge type-${String(ty).toLowerCase()}">${ty}</span>`).join('');
+    const sprite = pokemon.isShiny
+      ? `sprites/pokemon/shiny/${t.into}.png`
+      : `sprites/pokemon/${t.into}.png`;
+    return `<span class="poke-evo-target">
+        <img src="${sprite}" alt="" onerror="this.style.display='none'">
+        <span class="poke-evo-name">${t.name || (typeof getSpeciesName === 'function' ? getSpeciesName(t.into) : '')}</span>
+        ${chips}
+      </span>`;
+  }).join('');
+
+  const headline = blocked
+    ? 'Eviolite blocks evolution'
+    : `Evolves at Lv${level}${planned ? ' ★ planned' : ''}${(branches && !planned) ? ` — ${targets.length} options` : ''}`;
+
+  return `<div class="poke-evo">
+    <div class="poke-evo-label${blocked ? ' poke-evo-label--blocked' : ''}">${headline}</div>
+    <div class="poke-evo-targets">${entries}${extra > 0 ? `<span class="poke-evo-more">+${extra}</span>` : ''}</div>
+  </div>`;
+}
+
 function renderPokemonCard(pokemon, onClick, selected, dexCaught = false, hofStarterBadge = false) {
   const pct = pokemon.currentHp / pokemon.maxHp;
   const typeHtml = (pokemon.types || ['???']).map(t =>
@@ -144,6 +196,7 @@ function renderPokemonCard(pokemon, onClick, selected, dexCaught = false, hofSta
     <div class="poke-name">${pokemon.nickname || pokemon.name}</div>
     <div class="poke-level">Lv. ${pokemon.level}</div>
     <div class="poke-types">${typeHtml}</div>
+    ${renderEvoPreview(pokemon)}
     <div class="poke-stats-bars">${((() => {
       const isSpecialAttacker = (pokemon.baseStats?.special ?? 0) >= (pokemon.baseStats?.atk ?? 0);
       const hiddenAttackStat = isSpecialAttacker ? 'atk' : 'special';
@@ -254,12 +307,20 @@ function showTeamHoverCard(pokemon, anchorEl) {
   popup.style.display = 'block';
 
   const rect = anchorEl.getBoundingClientRect();
+  // Never taller than the viewport — the card grew when the evolution preview
+  // was added, and a tall one anchored near the top used to overflow off-screen
+  // with no way to read the bottom of it.
+  popup.style.maxHeight = (window.innerHeight - 16) + 'px';
+  popup.style.overflowY = 'auto';
+
   const popupW = popup.offsetWidth || 200;
   const popupH = popup.offsetHeight || 300;
 
   // Prefer below, fall back to above
   let top = rect.bottom + 6;
   if (top + popupH > window.innerHeight - 8) top = rect.top - popupH - 6;
+  // Clamp vertically: the flip above can still land off the top edge.
+  top = Math.max(8, Math.min(top, window.innerHeight - popupH - 8));
 
   // Clamp horizontally
   let left = rect.left;
@@ -442,6 +503,37 @@ function renderTeamBar(team, el, showTypes = false, forceReorder = false, afterE
     }
     el.appendChild(slot);
   });
+}
+
+// Route perks had no UI at all: you drafted one, it applied silently, and
+// there was no way to see what the run was carrying. Renders a chip per perk
+// with its description on hover; the panel hides itself when there are none
+// (and in the Battle Tower, where hasPerk() always returns false).
+function renderPerkBadges(perks, el) {
+  const panel = document.getElementById('perk-panel');
+  if (!el) el = document.getElementById('perk-bar');
+  if (!el || !panel) return;
+  const list = Array.isArray(perks) ? perks : [];
+  const inTower = typeof state !== 'undefined' && state && state.isEndlessMode;
+  if (!list.length || inTower || typeof ROUTE_PERKS === 'undefined') {
+    panel.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  panel.style.display = '';
+  el.innerHTML = '';
+  for (const id of list) {
+    const perk = ROUTE_PERKS.find(p => p.id === id);
+    if (!perk) continue;
+    const chip = document.createElement('span');
+    // One-shot perks already fired; dim them so they don't read as ongoing.
+    chip.className = 'perk-badge' + (perk.instant ? ' perk-badge--spent' : '');
+    chip.innerHTML = `<span class="perk-badge-icon">${perk.icon}</span> ${perk.name}`;
+    const tip = perk.instant ? `${perk.desc} (already applied)` : perk.desc;
+    chip.addEventListener('mousemove', e => { if (_hoverEnabled) _itemTooltip.show(`${perk.name}: ${tip}`, e.clientX, e.clientY); });
+    chip.addEventListener('mouseleave', () => _itemTooltip.hide());
+    el.appendChild(chip);
+  }
 }
 
 function renderItemBadges(items, el, afterUse = null) {
@@ -4960,6 +5052,8 @@ async function openPokedexModal(initialTab = 'normal') {
         <button class="ach-modal-close" onclick="document.getElementById('pokedex-modal').remove()">✕</button>
       </div>
       <div id="dex-progress-block" style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
+        <input id="dex-search" class="dex-search" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Search name (3+ letters) or #number…" aria-label="Search the Pokédex">
         <div style="display:flex;align-items:center;gap:8px;">
           <div style="flex:1;background:#2a0010;height:26px;overflow:hidden;position:relative;border:2px solid #550000;">
             <div id="dex-progress-bar" style="height:100%;background:repeating-linear-gradient(60deg,#cc1111 0px,#cc1111 16px,#ee3333 16px,#ee3333 32px);transition:width 0.3s;width:0%"></div>
@@ -4976,6 +5070,63 @@ async function openPokedexModal(initialTab = 'normal') {
       </div>
       <div class="dex-grid" id="dex-grid-content"></div>
     </div>`;
+
+  // Live filter over the rendered grid: species name, or exact dex number.
+  // (Type filtering lives in the Types tab, not here.) Names match whether or
+  // not the species is caught — an uncaught card still renders as "???", so
+  // this answers "have I caught X yet?" without turning the grid into a
+  // spoiler list.
+  function applyDexFilter() {
+    const input = document.getElementById('dex-search');
+    const content = document.getElementById('dex-grid-content');
+    if (!input || !content) return;
+    const q = input.value.trim().toLowerCase().replace(/^#/, '');
+    const numericQuery = /^\d+$/.test(q);
+    // Don't filter until there's enough to go on: one or two letters match
+    // hundreds of names and just make the grid thrash while you type. A dex
+    // number is exempt — most of them are only one or two digits.
+    const DEX_SEARCH_MIN = 3;
+    const active = q.length > 0 && (numericQuery || q.length >= DEX_SEARCH_MIN);
+    const children = [...content.children];
+
+    let shown = 0;
+    // Walk backwards so each gen header can see whether any card after it (and
+    // before the next header) survived the filter.
+    let anySinceHeader = false;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const el = children[i];
+      if (el.classList.contains('dex-gen-header')) {
+        el.style.display = (!active || anySinceHeader) ? '' : 'none';
+        anySinceHeader = false;
+        continue;
+      }
+      if (!el.classList.contains('dex-card')) continue;
+      const id = parseInt(el.querySelector('.dex-num')?.textContent.replace('#', ''), 10);
+      let match = !active;
+      if (!match && id) {
+        const name = (typeof getSpeciesName === 'function' ? getSpeciesName(id) : '').toLowerCase();
+        // A purely numeric query is an exact dex number — substring matching
+        // there turned "25" into #025 plus #125, #225 and all of #250-259.
+        match = numericQuery ? id === parseInt(q, 10) : name.includes(q);
+      }
+      el.style.display = match ? '' : 'none';
+      if (match) { shown++; anySinceHeader = true; }
+    }
+
+    let empty = document.getElementById('dex-no-matches');
+    if (active && shown === 0) {
+      if (!empty) {
+        empty = document.createElement('div');
+        empty.id = 'dex-no-matches';
+        empty.className = 'dex-no-matches';
+        content.appendChild(empty);
+      }
+      empty.textContent = `No Pokémon match “${input.value.trim()}”.`;
+      empty.style.display = '';
+    } else if (empty) {
+      empty.style.display = 'none';
+    }
+  }
 
   function showTypeChart(selected) {
     const content = document.getElementById('dex-grid-content');
@@ -5002,6 +5153,7 @@ async function openPokedexModal(initialTab = 'normal') {
     }
     const { grid, count } = tab === 'shiny' ? buildShinyGrid() : buildNormalGrid();
     document.getElementById('dex-grid-content').innerHTML = grid;
+    applyDexFilter(); // the grid was just rebuilt — re-apply any active search
 
     const isShiny = tab === 'shiny';
     const dexData = isShiny ? getShinyDex() : getPokedex();
@@ -5050,6 +5202,7 @@ async function openPokedexModal(initialTab = 'normal') {
 
   modal.querySelectorAll('.dex-tab').forEach(b =>
     b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  modal.querySelector('#dex-search')?.addEventListener('input', applyDexFilter);
   document.body.appendChild(modal);
   switchTab(initialTab);
 }

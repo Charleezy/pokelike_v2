@@ -520,6 +520,30 @@ h1, h2, .pixel-font {
 }
 .poke-level { font-size: 12px; color: var(--text-dim); }
 .poke-types { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+/* Evolution preview on a Pokémon card */
+.poke-evo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  padding: 4px 0 2px;
+  border-top: 1px solid rgba(255,255,255,0.12);
+}
+.poke-evo-label { font-size: 9px; color: var(--text-dim); text-align: center; }
+.poke-evo-label--blocked { color: #d2a24c; }
+.poke-evo-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  justify-content: center;
+  align-items: center;
+}
+.poke-evo-target { display: inline-flex; align-items: center; gap: 3px; }
+.poke-evo-target img { width: 20px; height: 20px; image-rendering: pixelated; }
+.poke-evo-name { font-size: 9px; color: var(--text); }
+.poke-evo-targets .type-badge { font-size: 6px; padding: 1px 3px; letter-spacing: 0; }
+.poke-evo-more { font-size: 9px; color: var(--text-dim); }
 .poke-stats-bars { display: flex; flex-direction: column; gap: 3px; width: 100%; }
 .stat-row { display: flex; align-items: center; gap: 5px; position: relative; cursor: default; }
 .stat-row[data-tooltip]:hover::after {
@@ -772,6 +796,8 @@ h1, h2, .pixel-font {
   transform: translate(-50%, calc(-100% - 12px));
 }
 #item-tooltip.visible { opacity: 1; }
+/* Flipped under the cursor when there isn't room above it. */
+#item-tooltip.below { transform: translate(-50%, 12px); }
 
 #trait-tooltip {
   position: fixed;
@@ -815,6 +841,8 @@ h1, h2, .pixel-font {
   transform: translate(-50%, calc(-100% - 12px));
 }
 #map-node-tooltip.visible { opacity: 1; }
+/* Flipped under the cursor when there isn't room above it. */
+#map-node-tooltip.below { transform: translate(-50%, 12px); }
 /* Structured node tooltip content (trainers / gym leaders) */
 #map-node-tooltip .tt-title { font-weight: bold; font-size: 10px; color: #ffd76b; margin-bottom: 5px; line-height: 1.5; }
 #map-node-tooltip .tt-sub { font-size: 9px; color: #d8d4c8; line-height: 1.7; }
@@ -1585,6 +1613,7 @@ body.dark-mode #badge-count-panel {
     overflow-y: auto;
   }
 
+
   #endless-region-panel {
     order: 4;
     flex: 0 0 auto;
@@ -1608,19 +1637,30 @@ body.dark-mode #badge-count-panel {
 
 }
 
+/* `zoom` scales the rendered box AFTER the element's own lengths are resolved,
+   so a panel capped at 100dvh renders `zoom` times taller than the screen and
+   its overflow container hangs off the bottom — the last team slot gets cut off
+   and scrolling can't reach it, because the scroller itself is off-screen.
+   Divide the cap by the same factor at each step. */
 @media (min-width: 1200px) {
   .map-panel-left, .map-panel-right,
   #endless-trait-panel, #endless-region-panel { zoom: 1.25; }
+  .map-panel-left, .map-panel-right { max-height: calc((100dvh - 32px) / 1.25); }
+  #endless-trait-panel, #endless-region-panel { max-height: calc((100vh - 32px) / 1.25); }
 }
 
 @media (min-width: 1600px) {
   .map-panel-left, .map-panel-right,
   #endless-trait-panel, #endless-region-panel { zoom: 1.5; }
+  .map-panel-left, .map-panel-right { max-height: calc((100dvh - 32px) / 1.5); }
+  #endless-trait-panel, #endless-region-panel { max-height: calc((100vh - 32px) / 1.5); }
 }
 
 @media (min-width: 2100px) {
   .map-panel-left, .map-panel-right,
   #endless-trait-panel, #endless-region-panel { zoom: 1.8; }
+  .map-panel-left, .map-panel-right { max-height: calc((100dvh - 32px) / 1.8); }
+  #endless-trait-panel, #endless-region-panel { max-height: calc((100vh - 32px) / 1.8); }
 }
 
 /* ---- Battle Animations ---- */
@@ -2350,6 +2390,26 @@ body.dark-mode #badge-count-panel {
   transition: background 0.1s, color 0.1s;
 }
 .dex-tab:hover { background: #991111; color: #fff; }
+.dex-search {
+  width: 100%;
+  box-sizing: border-box;
+  background: #2a0010;
+  border: 2px solid #550000;
+  color: #f0ece0;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  padding: 7px 8px;
+  outline: none;
+}
+.dex-search::placeholder { color: #8a6a70; }
+.dex-search:focus { border-color: #cc2222; }
+.dex-no-matches {
+  grid-column: 1 / -1;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 10px;
+  color: #b0a8a0;
+}
 .dex-tab.active {
   background: #fff;
   border-color: #fff;
@@ -3272,6 +3332,29 @@ body.dark-mode .btn-primary:disabled { box-shadow: 3px 3px 0 0 #000; }
 
 /* ── Endless Trait Panel (map screen) ──────────────────────────────────────── */
 
+/* Lives inside the ITEMS box, stacked underneath the bag — keeps it clear of
+   the top of the viewport, where its hover tooltips were being clipped. */
+.map-panel-perks {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+#perk-bar { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.perk-badge {
+  background: var(--bg3);
+  /* The HUD panels set a dark ink colour for their light GBA boxes, which is
+     unreadable on this dark chip — set the light text colour explicitly. */
+  color: var(--text);
+  border: 1px solid rgba(255,215,0,0.35);
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  cursor: help;
+  white-space: nowrap;
+}
+.perk-badge-icon { margin-right: 2px; }
+/* One-shot perks have already fired — dim so they don't read as ongoing. */
+.perk-badge--spent { opacity: 0.5; border-color: var(--border); }
 .map-panel-traits {
   flex: 0 0 auto;
   min-width: 140px;

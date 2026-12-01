@@ -438,11 +438,56 @@ surfacing information that's already in the data, **without changing how battles
         an unattended auto phase. It still prompts, which is correct for manual play but is the
         one remaining stall. Options: auto-pick the first branch, or hold the evolution until
         the next manual phase.
+- [x] **Pokédex search.** Done. A search box filters the 649-entry grid live by **name** or
+      **exact dex number**, on both the Pokédex and Shiny tabs (hidden on the Types tab, which
+      has its own picker). Gen headers hide when nothing under them survives, and an empty result
+      says so. Names match whether or not a species is caught — the card still renders as "???",
+      so it answers "have I caught this yet?" without turning the grid into a spoiler list.
+      Name searches wait for **3 characters** so one or two letters don't thrash the whole grid.
+      A numeric query is exempt from that minimum and matches **exactly** — most dex numbers are
+      1–2 digits, and substring matching made "25" return #025 plus #125, #225 and #250–259.
+      No type filtering here by design: the Types tab covers that, and with only 18 types a
+      type query returned a sprawl rather than an answer.
+- [x] **Elite Four preview on the league node.** Done. The league node showed only
+      "Elite Four & <champion>" and nothing else, in every gen. It now previews the member
+      you're about to fight with a full roster, in the same format as a gym tooltip (shared
+      `bossTeamRows` helper), plus a one-line "1 of 5 · then …" for who follows. Not all five
+      rosters: that would be 30 Pokemon, and each of the remaining members gets its own full
+      prep screen (`showElitePrepScreen`) with their roster before their battle anyway.
+      Honours `state.eliteIndex`, so a gauntlet resumed mid-way previews whoever is actually up
+      next. The title names the real champion in gen 1 too, instead of a generic "Champion".
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.
 - [ ] Abilities (present in the project this one was cloned from) are **not planned**. They'd
       change battle outcomes, which is the opposite of the goal here.
+
+### Bigger features
+
+- [ ] **Bill's PC — store and retrieve Pokémon.** Today a full team makes catching destructive:
+      `showSwapScreen` (`js/game.js:1620`) asks which member to replace, and the replaced one is
+      **gone permanently** — `state.team.splice(idx, 1, newPoke)`, with only its held item
+      returned to the bag (`js/game.js:1686-1689`). There's nowhere to put a Pokémon you might
+      want later, so every catch past `state.maxTeamSize` is a deletion.
+      Access points, per the idea: Pokémon Centers (`doPokeCenterNode`, `js/game.js:2075`) and/or
+      the start of a map (`startMap`, `js/game.js:652`). Map-start is the better fit for
+      companion mode — it's already a natural pause point with a full heal, and it lands in the
+      manual phase rather than interrupting the auto phase.
+  - [ ] UI precedent already exists: the Hall of Fame starter picker is a box grid using
+        `.pc-slot` / `.pc-slot-name` / `.pc-slot-lv` (`js/game.js:535-578`, `css/style.css:392`).
+        A run PC can reuse that styling rather than inventing one.
+  - [ ] Storage lives on `state` (e.g. `state.pc = []`), so `saveRun()` carries it — additive
+        and optional per the `AGENTS.md` save-shape rule. Watch the size: `poke_current_run`
+        is also what syncs to the cloud, and the dex was deliberately slimmed to shrink that
+        payload, so a PC wants the same treatment (ids and the few mutable fields, not whole
+        instances) or a cap on box size.
+  - [ ] **Decide the Nuzlocke rule first.** Permadeath is the mode's whole point, and a PC is an
+        obvious dodge — box a Pokémon before a risky fight and it can't die. Options: no PC in
+        Nuzlocke at all, deposit-only (no retrieval mid-run), or boxed Pokémon still die when
+        the run wipes. `state.nuzlockeMode` already gates several features this way.
+  - [ ] Knock-on: `showSwapScreen` becomes "swap into the PC" rather than "discard", which also
+        softens the catch-with-full-team decision generally — a balance change worth a look,
+        since it makes catching strictly less costly.
 
 ### Known bugs & cleanups
 
@@ -456,10 +501,9 @@ surfacing information that's already in the data, **without changing how battles
         gen, or drop it so shinies stay cosmetic in the campaign. Note `gen2Mode` is also the
         legacy save-compat flag, so keying a balance effect off it is fragile regardless —
         if it stays, it should read `getRunGen()`.
-  - [ ] **It's undocumented.** No mention of a shiny stat bonus anywhere in `js/rules.js`, in
-        either the player-facing rules or `window.POKELIKE_RULES`. Whatever is decided above,
-        `rules.js` needs a line — the Battle Tower's "shinies count double toward trait tiers"
-        is documented at `js/rules.js:297`, so this is the odd one out.
+  - [x] **Documented.** `js/rules.js` now describes it in both surfaces — `stats_model` in the
+        spec and the Team & XP guide section — including that it is Gen II only. If the gating
+        above changes, that wording has to change with it.
 - [ ] **`state.starterWasShiny` is dead.** Written at `js/game.js:639`, read nowhere. Either
       wire it up or delete it.
 

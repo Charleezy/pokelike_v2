@@ -35,7 +35,10 @@ const POKELIKE_RULES = {
     "a Gen 1 run uses Gen 1 stats (unified Special), Gen 2-5 runs use that era's values (pre-Gen-6 buffs). " +
     "The Battle Tower uses the stage's generation. Types always follow the modern 18-type chart. " +
     "Mythical Pokémon (Mew, Celebi, Jirachi, Deoxys, Manaphy line, Darkrai, Shaymin, Arceus, Victini, " +
-    "Keldeo, Meloetta, Genesect) appear only in campaign legendary encounters — never in the Battle Tower.",
+    "Keldeo, Meloetta, Genesect) appear only in campaign legendary encounters — never in the Battle Tower. " +
+    "Shiny Pokémon are cosmetic in every mode EXCEPT a Gen II run, where a shiny gets +20% to every base " +
+    "stat (applied when it is created, so its max HP is raised too). In the Battle Tower a shiny instead " +
+    "counts as two Pokémon of each of its types toward trait tiers.",
   generations: {
     "1": "Gen I (Kanto) — Pokémon #1-151. 8 Kanto Gym Leaders, then the Kanto Elite Four + Champion.",
     "2": "Gen II (Johto) — Pokémon #1-251. 8 Johto Gym Leaders, then the Johto Elite Four + Lance.",
@@ -112,6 +115,24 @@ const POKELIKE_RULES = {
       "The WHOLE team shares XP; fainted members earn one level less (min +1), so nobody falls behind " +
       "but staying alive pays. A dynamic per-map level cap prevents over-leveling so bosses stay a threat. " +
       "Wild battles give NO experience — they are pure risk (and catch opportunities). Only trainer fights (+2), the rival (+3) and gym/Elite bosses (+3) level the team; a Pokémon clearly below the enemies it beats gains extra catch-up XP on those fights. The level cap is the map's strongest boss level.",
+    level_cap_note:
+      "The cap equals the highest level on this map's gym leader team (on the Elite Four map, the highest " +
+      "across all their teams). A Pokémon at or above the cap gains NOTHING from further battles — it is " +
+      "frozen, never demoted. Combined with catch-up XP (+2 levels when more than 3 below the enemies it " +
+      "just beat, +1 when more than 1 below) the team converges upward at the cap, which is why a traded " +
+      "or Rare-Candied Pokémon loses its lead: the rest catch up to it rather than it dropping. Levels " +
+      "pushed ABOVE the cap (Rare Candy grants +3 with no cap check) are kept and simply stop growing " +
+      "until the next map raises the ceiling.",
+    stat_stages:
+      "In-battle stat stages (from traits, Loaded Dice, Adrenaline Orb, etc.) multiply a stat by " +
+      "(10 + 3n)/10 when raised and 10/(10 + 3|n|) when lowered — i.e. +30% per stage up, and clamped to " +
+      "±10 rather than the ±6 of the main series, so the extremes are ×4.0 and ×0.25. This is NOT the " +
+      "main-series (2+n)/2 curve: +1 here is ×1.3, not ×1.5. Stages reset when the battle ends, apply to " +
+      "speed (and so to turn order), and are NOT ignored by critical hits.",
+    stat_buffs:
+      "Separate from stat stages: permanent per-species buffs earned from Battle Tower big-boss wins, " +
+      "stored across runs and capped at 10 per stat. Each point is +10% to that stat, applied before " +
+      "stat stages. These are the 'star buffs' shown on a Pokémon's stat bars.",
   },
 
   bosses: {
@@ -216,7 +237,8 @@ const _GUIDE_SECTIONS = [
     <p>Each map is a branching graph — you move downward, one reachable node per step, and every path
     ends at the Gym Leader. Node types:</p>
     <ul>
-      <li><b>⚔ Wild battle</b> (+1 level) · <b>⚑ Trainer</b> (+2 levels, themed teams) · <b>♛ Gym</b> (+3 levels)</li>
+      <li><b>⚔ Wild battle</b> (<b>no XP</b> — risk and catch chances only) · <b>⚑ Trainer</b> (+2 levels,
+      themed teams) · <b>♛ Gym</b> (+3 levels)</li>
       <li><b>⬟ Catch</b> — recruit a wild Pokémon · <b>✦ Item</b> · <b>? Random event</b></li>
       <li><b>+ Pokémon Center</b> — two guaranteed full heals per map: one mid-map, one before the gym</li>
       <li><b>♪ Move Tutor</b> — upgrade the power tier of every move one Pokémon knows (at least 2 per map, guaranteed) ·
@@ -245,6 +267,10 @@ const _GUIDE_SECTIONS = [
       the AI play, and it is smart enough to switch when the active Pokémon can't touch the enemy.</li>
       <li>Faster Pokémon act first; Quick Claw / Lagging Tail bend the order. After round 100, attacks deal
       ×3 damage so stalls end.</li>
+      <li><b>Stat stages</b> (from Tower traits, Loaded Dice, Adrenaline Orb…) are <b>+30% per stage</b> and
+      run to <b>±10</b>, not the ±6 of the main games — so +1 is ×1.3 (not ×1.5) and the extremes are ×4
+      and ×¼. They cover speed too, so they change who moves first, they reset when the battle ends, and
+      <b>crits do not ignore them</b>.</li>
     </ul>` },
   { id: 'team', icon: '📈', title: 'Team & XP', html: `
     <ul>
@@ -253,9 +279,21 @@ const _GUIDE_SECTIONS = [
       keeping your team alive pays.</li>
       <li>Fainted Pokémon revive automatically when you reach the next map; mid-map use a Pokémon Center,
       a Max Revive, or win a rival battle.</li>
-      <li>Pokémon <b>evolve</b> at their level thresholds (branching lines let you choose the form).</li>
-      <li>Starters build <b>permanent star buffs</b> across runs — finishing runs makes that line stronger
-      in future ones.</li>
+      <li><b>Why your best Pokémon stops levelling.</b> The cap is the level of this map's gym leader ace.
+      A Pokémon at or above it gains <b>nothing</b> from battles — it is frozen, never demoted. Meanwhile
+      anyone well below the enemies they just beat earns <b>catch-up levels</b> (+2 when more than 3 below,
+      +1 when more than 1 below). So the team converges <i>upward</i> at the cap: a traded or Rare-Candied
+      Pokémon doesn't drop, the rest climb to meet it. Levels pushed <i>past</i> the cap are kept and simply
+      stop growing until the next map raises the ceiling.</li>
+      <li>Pokémon <b>evolve</b> at their level thresholds. Branching lines let you choose the form — and you
+      can pick it <b>in advance</b> from the badge on that Pokémon's team slot, so it evolves without asking.
+      An <b>Eviolite</b> blocks evolution entirely while held.</li>
+      <li>Starters build <b>permanent star buffs</b> across runs — earned from Battle Tower big-boss wins,
+      kept between runs, <b>+10% to a stat per star, up to 10 stars</b>. These are the blue overlay on the
+      stat bars, and they are <i>not</i> the same thing as in-battle stat stages.</li>
+      <li><b>Shiny Pokémon are cosmetic</b> — except in a <b>Gen II</b> run, where a shiny gets <b>+20% to
+      every base stat</b> (max HP included), and in the <b>Battle Tower</b>, where a shiny counts as two
+      Pokémon of each of its types toward trait tiers.</li>
     </ul>` },
   { id: 'items', icon: '🎒', title: 'Items', html: `
     <ul>

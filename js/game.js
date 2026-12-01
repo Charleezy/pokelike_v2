@@ -718,6 +718,7 @@ function showMapScreen() {
 
   renderTeamBar(state.team);
   renderItemBadges(state.items);
+  renderPerkBadges(state.perks);
 
   const mapContainer = document.getElementById('map-container');
   mapContainer.style.backgroundImage = `url('${genCfg.mapBg(state.currentMap)}')`;
@@ -1336,8 +1337,9 @@ function showElitePrepScreen({ title, subtitle, nextBoss }) {
   });
 }
 
-// Elite Four gauntlet with prep screens, shared by the Gen 2 and Gen 3
-// leagues (Gen 1 keeps its legacy transition-only flow in doElite4).
+// Elite Four gauntlet with prep screens. Used by every single-gen league —
+// Gen 1 included; the legacy transition-only doElite4 it used to use is gone.
+// Tot has its own mixed-league variant in doBothElite4, which also preps.
 async function doEliteGauntlet(bosses, maxGenId, winAchievementId = null) {
   const resumeFrom = state.eliteIndex;
   for (let i = state.eliteIndex; i < bosses.length; i++) {
@@ -2400,6 +2402,7 @@ function showPerkDraft() {
         applyInstantPerk(id);
         saveRun();
         renderItemBadges(state.items);
+        renderPerkBadges(state.perks);
         modal.remove();
         const perk = ROUTE_PERKS.find(p => p.id === id);
         showMapNotification(`${perk.icon} ${perk.name} acquired!`);
