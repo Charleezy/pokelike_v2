@@ -487,6 +487,37 @@ function renderTeamBar(team, el, showTypes = false, forceReorder = false, afterE
   });
 }
 
+// Route perks had no UI at all: you drafted one, it applied silently, and
+// there was no way to see what the run was carrying. Renders a chip per perk
+// with its description on hover; the panel hides itself when there are none
+// (and in the Battle Tower, where hasPerk() always returns false).
+function renderPerkBadges(perks, el) {
+  const panel = document.getElementById('perk-panel');
+  if (!el) el = document.getElementById('perk-bar');
+  if (!el || !panel) return;
+  const list = Array.isArray(perks) ? perks : [];
+  const inTower = typeof state !== 'undefined' && state && state.isEndlessMode;
+  if (!list.length || inTower || typeof ROUTE_PERKS === 'undefined') {
+    panel.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  panel.style.display = '';
+  el.innerHTML = '';
+  for (const id of list) {
+    const perk = ROUTE_PERKS.find(p => p.id === id);
+    if (!perk) continue;
+    const chip = document.createElement('span');
+    // One-shot perks already fired; dim them so they don't read as ongoing.
+    chip.className = 'perk-badge' + (perk.instant ? ' perk-badge--spent' : '');
+    chip.innerHTML = `<span class="perk-badge-icon">${perk.icon}</span> ${perk.name}`;
+    const tip = perk.instant ? `${perk.desc} (already applied)` : perk.desc;
+    chip.addEventListener('mousemove', e => { if (_hoverEnabled) _itemTooltip.show(`${perk.name}: ${tip}`, e.clientX, e.clientY); });
+    chip.addEventListener('mouseleave', () => _itemTooltip.hide());
+    el.appendChild(chip);
+  }
+}
+
 function renderItemBadges(items, el, afterUse = null) {
   if (!el) el = document.getElementById('item-bar');
   if (!el) return;

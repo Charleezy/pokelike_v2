@@ -718,6 +718,7 @@ function showMapScreen() {
 
   renderTeamBar(state.team);
   renderItemBadges(state.items);
+  renderPerkBadges(state.perks);
 
   const mapContainer = document.getElementById('map-container');
   mapContainer.style.backgroundImage = `url('${genCfg.mapBg(state.currentMap)}')`;
@@ -2400,6 +2401,7 @@ function showPerkDraft() {
         applyInstantPerk(id);
         saveRun();
         renderItemBadges(state.items);
+        renderPerkBadges(state.perks);
         modal.remove();
         const perk = ROUTE_PERKS.find(p => p.id === id);
         showMapNotification(`${perk.icon} ${perk.name} acquired!`);
