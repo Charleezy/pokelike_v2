@@ -438,6 +438,13 @@ surfacing information that's already in the data, **without changing how battles
         an unattended auto phase. It still prompts, which is correct for manual play but is the
         one remaining stall. Options: auto-pick the first branch, or hold the evolution until
         the next manual phase.
+- [x] **Pokédex search.** Done. A search box filters the 649-entry grid live by name, exact dex
+      number or type, on both the Pokédex and Shiny tabs (hidden on the Types tab, which has its
+      own picker). Gen headers hide when nothing under them survives, and an empty result says
+      so. Name and type match whether or not a species is caught — the card still renders as
+      "???", so it answers "have I caught this yet?" without turning the grid into a spoiler
+      list. A purely numeric query is an exact match: substring matching made "25" return #025
+      plus #125, #225 and all of #250–259.
 - [ ] Wild battle contents: **undecided, leaning no.** Random encounters are a surprise in the
       original games and revealing them flattens that. Revisit once auto-play exists — it may
       matter more when a bot is choosing the path than when a human is.

@@ -5003,6 +5003,8 @@ async function openPokedexModal(initialTab = 'normal') {
         <button class="ach-modal-close" onclick="document.getElementById('pokedex-modal').remove()">✕</button>
       </div>
       <div id="dex-progress-block" style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
+        <input id="dex-search" class="dex-search" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Search name, #number or type…" aria-label="Search the Pokédex">
         <div style="display:flex;align-items:center;gap:8px;">
           <div style="flex:1;background:#2a0010;height:26px;overflow:hidden;position:relative;border:2px solid #550000;">
             <div id="dex-progress-bar" style="height:100%;background:repeating-linear-gradient(60deg,#cc1111 0px,#cc1111 16px,#ee3333 16px,#ee3333 32px);transition:width 0.3s;width:0%"></div>
@@ -5019,6 +5021,61 @@ async function openPokedexModal(initialTab = 'normal') {
       </div>
       <div class="dex-grid" id="dex-grid-content"></div>
     </div>`;
+
+  // Live filter over the rendered grid. Matches on species number, name and
+  // type. Name/type match whether or not the species is caught — an uncaught
+  // card still renders as "???", so this answers "have I caught X yet?"
+  // without turning the grid into a spoiler list.
+  function applyDexFilter() {
+    const input = document.getElementById('dex-search');
+    const content = document.getElementById('dex-grid-content');
+    if (!input || !content) return;
+    const q = input.value.trim().toLowerCase().replace(/^#/, '');
+    const children = [...content.children];
+
+    let shown = 0;
+    // Walk backwards so each gen header can see whether any card after it (and
+    // before the next header) survived the filter.
+    let anySinceHeader = false;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const el = children[i];
+      if (el.classList.contains('dex-gen-header')) {
+        el.style.display = (!q || anySinceHeader) ? '' : 'none';
+        anySinceHeader = false;
+        continue;
+      }
+      if (!el.classList.contains('dex-card')) continue;
+      const id = parseInt(el.querySelector('.dex-num')?.textContent.replace('#', ''), 10);
+      let match = !q;
+      if (!match && id) {
+        const name = (typeof getSpeciesName === 'function' ? getSpeciesName(id) : '').toLowerCase();
+        const types = (typeof getSpeciesTypes === 'function' ? getSpeciesTypes(id) : [])
+          .map(t => String(t).toLowerCase());
+        // A purely numeric query is an exact dex number — substring matching
+        // there turned "25" into #025 plus #125, #225 and all of #250-259.
+        const numeric = /^\d+$/.test(q);
+        match = numeric
+          ? id === parseInt(q, 10)
+          : (name.includes(q) || types.some(t => t.startsWith(q)));
+      }
+      el.style.display = match ? '' : 'none';
+      if (match) { shown++; anySinceHeader = true; }
+    }
+
+    let empty = document.getElementById('dex-no-matches');
+    if (q && shown === 0) {
+      if (!empty) {
+        empty = document.createElement('div');
+        empty.id = 'dex-no-matches';
+        empty.className = 'dex-no-matches';
+        content.appendChild(empty);
+      }
+      empty.textContent = `No Pokémon match “${input.value.trim()}”.`;
+      empty.style.display = '';
+    } else if (empty) {
+      empty.style.display = 'none';
+    }
+  }
 
   function showTypeChart(selected) {
     const content = document.getElementById('dex-grid-content');
@@ -5045,6 +5102,7 @@ async function openPokedexModal(initialTab = 'normal') {
     }
     const { grid, count } = tab === 'shiny' ? buildShinyGrid() : buildNormalGrid();
     document.getElementById('dex-grid-content').innerHTML = grid;
+    applyDexFilter(); // the grid was just rebuilt — re-apply any active search
 
     const isShiny = tab === 'shiny';
     const dexData = isShiny ? getShinyDex() : getPokedex();
@@ -5093,6 +5151,7 @@ async function openPokedexModal(initialTab = 'normal') {
 
   modal.querySelectorAll('.dex-tab').forEach(b =>
     b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  modal.querySelector('#dex-search')?.addEventListener('input', applyDexFilter);
   document.body.appendChild(modal);
   switchTab(initialTab);
 }

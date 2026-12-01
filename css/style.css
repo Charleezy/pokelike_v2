@@ -2374,6 +2374,26 @@ body.dark-mode #badge-count-panel {
   transition: background 0.1s, color 0.1s;
 }
 .dex-tab:hover { background: #991111; color: #fff; }
+.dex-search {
+  width: 100%;
+  box-sizing: border-box;
+  background: #2a0010;
+  border: 2px solid #550000;
+  color: #f0ece0;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  padding: 7px 8px;
+  outline: none;
+}
+.dex-search::placeholder { color: #8a6a70; }
+.dex-search:focus { border-color: #cc2222; }
+.dex-no-matches {
+  grid-column: 1 / -1;
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 10px;
+  color: #b0a8a0;
+}
 .dex-tab.active {
   background: #fff;
   border-color: #fff;
