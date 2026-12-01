@@ -5004,7 +5004,7 @@ async function openPokedexModal(initialTab = 'normal') {
       </div>
       <div id="dex-progress-block" style="padding:8px 12px 4px;display:flex;flex-direction:column;gap:4px;">
         <input id="dex-search" class="dex-search" type="search" autocomplete="off" spellcheck="false"
-               placeholder="Search name or type (3+ letters), or #number…" aria-label="Search the Pokédex">
+               placeholder="Search name (3+ letters) or #number…" aria-label="Search the Pokédex">
         <div style="display:flex;align-items:center;gap:8px;">
           <div style="flex:1;background:#2a0010;height:26px;overflow:hidden;position:relative;border:2px solid #550000;">
             <div id="dex-progress-bar" style="height:100%;background:repeating-linear-gradient(60deg,#cc1111 0px,#cc1111 16px,#ee3333 16px,#ee3333 32px);transition:width 0.3s;width:0%"></div>
@@ -5022,10 +5022,11 @@ async function openPokedexModal(initialTab = 'normal') {
       <div class="dex-grid" id="dex-grid-content"></div>
     </div>`;
 
-  // Live filter over the rendered grid. Matches on species number, name and
-  // type. Name/type match whether or not the species is caught — an uncaught
-  // card still renders as "???", so this answers "have I caught X yet?"
-  // without turning the grid into a spoiler list.
+  // Live filter over the rendered grid: species name, or exact dex number.
+  // (Type filtering lives in the Types tab, not here.) Names match whether or
+  // not the species is caught — an uncaught card still renders as "???", so
+  // this answers "have I caught X yet?" without turning the grid into a
+  // spoiler list.
   function applyDexFilter() {
     const input = document.getElementById('dex-search');
     const content = document.getElementById('dex-grid-content');
@@ -5033,7 +5034,7 @@ async function openPokedexModal(initialTab = 'normal') {
     const q = input.value.trim().toLowerCase().replace(/^#/, '');
     const numericQuery = /^\d+$/.test(q);
     // Don't filter until there's enough to go on: one or two letters match
-    // hundreds of species and just make the grid thrash while you type. A dex
+    // hundreds of names and just make the grid thrash while you type. A dex
     // number is exempt — most of them are only one or two digits.
     const DEX_SEARCH_MIN = 3;
     const active = q.length > 0 && (numericQuery || q.length >= DEX_SEARCH_MIN);
@@ -5055,13 +5056,9 @@ async function openPokedexModal(initialTab = 'normal') {
       let match = !active;
       if (!match && id) {
         const name = (typeof getSpeciesName === 'function' ? getSpeciesName(id) : '').toLowerCase();
-        const types = (typeof getSpeciesTypes === 'function' ? getSpeciesTypes(id) : [])
-          .map(t => String(t).toLowerCase());
         // A purely numeric query is an exact dex number — substring matching
         // there turned "25" into #025 plus #125, #225 and all of #250-259.
-        match = numericQuery
-          ? id === parseInt(q, 10)
-          : (name.includes(q) || types.some(t => t.startsWith(q)));
+        match = numericQuery ? id === parseInt(q, 10) : name.includes(q);
       }
       el.style.display = match ? '' : 'none';
       if (match) { shown++; anySinceHeader = true; }
