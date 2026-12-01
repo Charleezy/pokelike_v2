@@ -185,17 +185,16 @@ function getBestMove(types, baseStats, speciesId, moveTier = 1, heldItem = null)
     }
   }
 
-  // Metronome: dual-type holder attacks with its OTHER type — the one the
-  // default picker skips. Derived from the resolved defaultType so it works
-  // even when the default comes from a special case or a type-pool skip
-  // (e.g. Lanturn defaults to Electric, so Metronome gives it Water).
-  // The +20% damage boost is applied in calcDamage.
-  if (heldItem?.id === 'metronome' && types && types.length >= 2) {
-    const otherType = types.map(capitalize).find(cap => cap !== defaultType);
-    const move = otherType ? moveForType(otherType) : null;
-    if (move) return move;
-  }
-
+  // No held item changes which move is picked. Metronome used to force a
+  // dual-type holder onto its OTHER type here, which made sense in the game
+  // this was cloned from: a Pokémon had exactly one move, so Metronome was
+  // the only way to reach its second type. This version gives every Pokémon
+  // one move PER type (getMovesForPokemon), so that swap was dead weight in
+  // interactive battles — which don't consult heldItem at all — and in auto
+  // battles it just forced the non-default type with no regard for the
+  // defender. Metronome is now purely the +20% damage boost in damagePipeline.
+  // `heldItem` stays on the signature as the hook for any future item that
+  // does want a say in move choice.
   return moveForType(defaultType) || { name: 'Tackle', power: 40, type: 'Normal', isSpecial: false };
 }
 
@@ -783,7 +782,7 @@ const ITEM_POOL = [
   { id: 'life_orb',           name: 'Life Orb',           desc: '+30% damage; holder loses 10% max HP per hit',                       icon: '🔮' },
   { id: 'choice_band',        name: 'Choice Band',        desc: '+40% physical damage, -20% DEF',                                     icon: '🎀' },
   { id: 'choice_specs',       name: 'Choice Specs',       desc: '+30% special damage',                                                icon: '👓' },
-  { id: 'metronome',          name: 'Metronome',          desc: 'Dual-type holder uses its OTHER type for attacks; +20% damage on all moves', icon: '🎵' },
+  { id: 'metronome',          name: 'Metronome',          desc: '+20% damage on all moves', icon: '🎵' },
   { id: 'scope_lens',         name: 'Scope Lens',         desc: '20% crit chance (+50% damage on crit)',                              icon: '🔭' },
   { id: 'rocky_helmet',       name: 'Rocky Helmet',       desc: 'Attacker takes 12% of their max HP on each hit',                     icon: '⛑️' },
   { id: 'shell_bell',         name: 'Shell Bell',         desc: 'Heal 15% of damage dealt',                                           icon: '🐚' },
