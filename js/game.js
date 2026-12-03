@@ -1171,18 +1171,24 @@ async function doBossNode(node) {
   await runGymBattle(node, GYM_LEADERS[state.currentMap], 151, null);
 }
 
+// Tot stores its league as {gen, idx} slots rather than boss objects, so
+// anything that wants to read that lineup — the gauntlet itself, or the map
+// tooltip — has to resolve them through here.
+function eliteMemberFromSlot(slot) {
+  if (!slot) return null;
+  const table = slot.gen === 5 ? GEN5_ELITE_4
+    : slot.gen === 4 ? GEN4_ELITE_4
+    : slot.gen === 3 ? GEN3_ELITE_4
+    : slot.gen === 2 ? GEN2_ELITE_4
+    : ELITE_4;
+  return table?.[slot.idx] || null;
+}
+
 // I+II league: the randomly-chosen lineup (4 Elite + champion, mixing gens),
 // each padded to 6 and normalised to the Gen 1 Elite Four difficulty curve.
 async function doBothElite4() {
   const lineup = state.eliteLineup || [];
-  const memberAt = i => {
-    const slot = lineup[i];
-    return (slot.gen === 5 ? GEN5_ELITE_4
-      : slot.gen === 4 ? GEN4_ELITE_4
-      : slot.gen === 3 ? GEN3_ELITE_4
-      : slot.gen === 2 ? GEN2_ELITE_4
-      : ELITE_4)[slot.idx];
-  };
+  const memberAt = i => eliteMemberFromSlot(lineup[i]);
   const resumeFrom = state.eliteIndex;
   for (let i = state.eliteIndex; i < lineup.length; i++) {
     state.eliteIndex = i;
@@ -1192,6 +1198,7 @@ async function doBothElite4() {
     // the resumed fight so a reload drops straight back into the battle.
     const isResumedFight = i === resumeFrom && resumeFrom > 0;
     if (!isResumedFight) {
+      fullHealTeam(); // see doEliteGauntlet — same reload-proofing
       const prevName = i === 0 ? null : memberAt(i - 1).name;
       await showElitePrepScreen({
         title: prevName ? `${prevName} defeated!` : 'The Elite Four await!',
@@ -1350,6 +1357,9 @@ async function doEliteGauntlet(bosses, maxGenId, winAchievementId = null) {
     // fight so reloading drops the player straight back into the battle.
     const isResumedFight = i === resumeFrom && resumeFrom > 0;
     if (!isResumedFight) {
+      // Full heal between league battles. Gated on the same check as the prep
+      // screen so a mid-gauntlet reload can't be used to farm free heals.
+      fullHealTeam();
       const prevName = i === 0 ? null : bosses[i - 1].name;
       await showElitePrepScreen({
         title: prevName ? `${prevName} defeated!` : 'The Elite Four await!',
@@ -2308,6 +2318,12 @@ const ROUTE_PERKS = [
   { id: 'candy_stash',  icon: '🍬', name: 'Sweet Tooth',       desc: 'Gain 2 Rare Candies right now', instant: true },
   { id: 'tutor_pass',   icon: '🎓', name: 'Old Master',        desc: 'Your strongest Pokémon upgrades a move right now', instant: true },
 ];
+
+// Restore the whole team to full HP. Fainted members come back too, matching
+// what entering a new map and a Pokémon Center already do.
+function fullHealTeam() {
+  for (const p of state.team) p.currentHp = p.maxHp;
+}
 
 function hasPerk(id) {
   return !state.isEndlessMode && Array.isArray(state.perks) && state.perks.includes(id);

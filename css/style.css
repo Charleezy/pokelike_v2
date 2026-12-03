@@ -521,6 +521,39 @@ h1, h2, .pixel-font {
 .poke-level { font-size: 12px; color: var(--text-dim); }
 .poke-types { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
 /* Evolution preview on a Pokémon card */
+/* Vacuum Score — one-number species rating, hover for the breakdown. */
+.poke-score {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid rgba(255,215,0,0.35);
+  border-radius: 4px;
+  background: rgba(255,215,0,0.08);
+  cursor: help;
+}
+/* Colours come from the light-card override block below — the card is cream,
+   so the gold used elsewhere in the dark HUD is unreadable here. */
+.poke-score-label { font-size: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+.poke-score-val { font-size: 11px; font-weight: 700; }
+.poke-score[data-tooltip]:hover::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: 'Press Start 2P', monospace;
+  font-size: 7px;
+  padding: 3px 6px;
+  white-space: nowrap;
+  box-shadow: 2px 2px 0 0 #000;
+  pointer-events: none;
+  z-index: 10;
+}
 .poke-evo {
   display: flex;
   flex-direction: column;
@@ -2892,9 +2925,13 @@ body.dark-mode #badge-count-panel {
 /* Dark text inside cards */
 .poke-name,
 .trainer-label,
+.poke-score-val,
+.poke-evo-name,
 .item-name            { color: #181410; }
 .poke-level,
 .poke-stats,
+.poke-score-label,
+.poke-evo-label,
 .item-desc            { color: #504c3c; }
 .move-name            { color: #181410; -webkit-text-stroke: 1px rgba(0,0,0,0.15); }
 .move-power-badge     { background: rgba(0,0,0,0.07); color: #504c3c; }

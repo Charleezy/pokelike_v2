@@ -1158,7 +1158,7 @@ function trainerNodeLabel(node, isGen2Mode) {
 
 // One roster row — sprite, name, type chips, held item, level. Shared by the
 // gym tooltip and the league tooltip so they read identically.
-function bossTeamRows(team) {
+function bossTeamRows(team, showLevels = true) {
   return (team || []).map(p => `
     <div class="tt-poke-row">
       <img class="tt-poke-sprite" src="sprites/pokemon/${p.speciesId}.png" onerror="this.style.visibility='hidden'">
@@ -1167,7 +1167,7 @@ function bossTeamRows(team) {
         ${typeBadgesHtml(p.speciesId)}
       </div>
       ${p.heldItem && typeof itemIconHtml === 'function' ? `<span class="tt-poke-item">${itemIconHtml(p.heldItem, 16)}</span>` : ''}
-      <span class="tt-poke-lv">Lv${p.level}</span>
+      ${showLevels ? `<span class="tt-poke-lv">Lv${p.level}</span>` : ''}
     </div>`).join('');
 }
 
@@ -1176,9 +1176,16 @@ function bossTeamRows(team) {
 // the remaining four each get their own full prep screen (showElitePrepScreen)
 // before their battle, so there's no need to dump all 30 Pokémon here.
 function eliteNodeLabel(runGen, isGen2, isGen3) {
+  // Tot stores {gen, idx} slots, not boss objects, and re-levels every member
+  // onto the Gen 1 curve when the fight is built — so resolve the slots, and
+  // don't print the source table's levels, which aren't what you'd face.
+  const isTot = typeof state !== 'undefined' && state.bothGens
+    && Array.isArray(state.eliteLineup) && state.eliteLineup.length;
   const lineup =
-    (typeof state !== 'undefined' && state.bothGens && Array.isArray(state.eliteLineup) && state.eliteLineup.length)
+    isTot
       ? state.eliteLineup
+          .map(s => (typeof eliteMemberFromSlot === 'function' ? eliteMemberFromSlot(s) : null))
+          .filter(Boolean)
       : runGen === '4' ? (typeof GEN4_ELITE_4 !== 'undefined' ? GEN4_ELITE_4 : null)
       : runGen === '5' ? (typeof GEN5_ELITE_4 !== 'undefined' ? GEN5_ELITE_4 : null)
       : isGen3 ? (typeof GEN3_ELITE_4 !== 'undefined' ? GEN3_ELITE_4 : null)
@@ -1197,12 +1204,13 @@ function eliteNodeLabel(runGen, isGen2, isGen3) {
 
   const who = boss.title === 'Champion' ? `${boss.name} — Champion` : `${boss.name} — ${boss.type}`;
   const rest = lineup.slice(idx + 1).map(b => b.name).join(', ');
-  const sub = rest
-    ? `<div class="tt-sub">${idx + 1} of ${lineup.length} · then ${rest}</div>`
-    : '';
+  const parts = [`${idx + 1} of ${lineup.length}`];
+  if (isTot) parts.push('levels re-scaled');
+  if (rest) parts.push(`then ${rest}`);
+  const sub = `<div class="tt-sub">${parts.join(' · ')}</div>`;
 
   return `<div class="tt-title">${who}</div>${sub}` +
-         `<div class="tt-team">${bossTeamRows(boss.team)}</div>`;
+         `<div class="tt-team">${bossTeamRows(boss.team, !isTot)}</div>`;
 }
 
 function getNodeLabel(node) {

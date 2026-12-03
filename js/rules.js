@@ -85,7 +85,9 @@ const POKELIKE_RULES = {
       START: "Your entry point.",
       BATTLE: "Wild Pokémon battle. Gives NO experience — XP comes from trainers, rivals and leaders.",
       TRAINER: "Trainer battle. +2 levels on win.",
-      BOSS: "Gym Leader (or, on the last map, the Elite Four + Champion). +3 levels on win.",
+      BOSS: "Gym Leader (or, on the last map, the Elite Four + Champion). +3 levels on win. The league " +
+            "full-heals and revives your team before each of its five battles; a loss restarts the whole " +
+            "gauntlet from the first member, not the battle you fell on.",
       CATCH: "Catch a wild Pokémon to add to your team/box.",
       ITEM: "Pick up an item.",
       QUESTION: "Random event.",
@@ -315,7 +317,9 @@ const _GUIDE_SECTIONS = [
       (Choice Band, Focus Sash, Eviolite…) — the same lineup every run. Early gyms field a subset
       (3-5, always keeping the ace); from map 4 you face all 6.</li>
       <li>Map 9 is the <b>Elite Four</b>: four members plus the Champion, back-to-back, with a prep screen
-      between battles to reorder your team and use items.</li>
+      between battles to reorder your team and use items. Your team is <b>fully healed and revived
+      before each of the five battles</b>, so damage doesn't carry down the gauntlet — but losing any
+      one of them restarts the gauntlet from the first member.</li>
       <li>In <b>Tot</b> mode each gym slot is rolled among the three regions' leaders, and the league mixes
       members from all gens — levels are normalized so difficulty stays consistent.</li>
       <li>In <b>Hoenn</b>, Team Aqua or Team Magma (rolled per run) ambushes you on the rival maps,

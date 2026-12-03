@@ -131,6 +131,46 @@ function renderHpBar(current, max) {
           <span class="hp-text">${Math.max(0,current)}/${max}</span>`;
 }
 
+// ---- Vacuum Score ----
+// A single "how good is this Pokémon" number, useful here because this game
+// has no abilities — the usual biggest confounder in a stats-only rating.
+//   score = dominant attack + sqrt(HP × (Def+SpD)/2) × 0.42 + Speed × weight
+// Speed is weighted by band because a point of Speed is worth far more to
+// something already fast enough to move first.
+function vacuumSpeedWeight(spe) {
+  return spe >= 105 ? 1.25 : spe >= 75 ? 1.00 : spe >= 45 ? 0.75 : 0.50;
+}
+
+function vacuumScore(baseStats) {
+  if (!baseStats) return null;
+  const hp  = baseStats.hp ?? 0;
+  const def = baseStats.def ?? 0;
+  // Gen 1 runs use era-accurate stats with a UNIFIED Special, so there is no
+  // separate Sp.Def to read — fall back to it, the way getEffectiveStat does.
+  const spd = baseStats.spdef ?? baseStats.special ?? 0;
+  const spe = baseStats.speed ?? 0;
+  const atk = Math.max(baseStats.atk ?? 0, baseStats.special ?? 0);
+  const bulk = Math.sqrt(hp * ((def + spd) / 2)) * 0.42;
+  const speed = spe * vacuumSpeedWeight(spe);
+  return {
+    total: Math.round(atk + bulk + speed),
+    atk: Math.round(atk),
+    bulk: Math.round(bulk),
+    speed: Math.round(speed),
+    weight: vacuumSpeedWeight(spe),
+  };
+}
+
+function renderVacuumScore(pokemon) {
+  const s = vacuumScore(pokemon?.baseStats);
+  if (!s) return '';
+  const tip = `Atk ${s.atk} · Bulk ${s.bulk} · Spe ${s.speed} (x${s.weight})`;
+  return `<div class="poke-score" data-tooltip="${tip}">
+    <span class="poke-score-label">Vacuum</span>
+    <span class="poke-score-val">${s.total}</span>
+  </div>`;
+}
+
 // "What does this become, and when?" — shown on every Pokémon card, so it
 // covers the team hover card, starter pick, catch offers, trades and swaps.
 // All data is local (EVOLUTIONS / BRANCHING_EVOLUTIONS + the pokedex bundle),
@@ -196,6 +236,7 @@ function renderPokemonCard(pokemon, onClick, selected, dexCaught = false, hofSta
     <div class="poke-name">${pokemon.nickname || pokemon.name}</div>
     <div class="poke-level">Lv. ${pokemon.level}</div>
     <div class="poke-types">${typeHtml}</div>
+    ${renderVacuumScore(pokemon)}
     ${renderEvoPreview(pokemon)}
     <div class="poke-stats-bars">${((() => {
       const isSpecialAttacker = (pokemon.baseStats?.special ?? 0) >= (pokemon.baseStats?.atk ?? 0);
