@@ -663,6 +663,37 @@ surfacing information that's already in the data, **without changing how battles
         which is the deferred "dedicated idle speed" item in Phase 3.
 
 
+- [ ] **Keep the menus always visible, the way the Pokédex button is.** Reported from play.
+      Today the map screen has two layout-exclusive button clusters — `.map-header` is mobile-only
+      and `.map-actions` desktop-only (`css/style.css:753`, `1606`, `index.html:143-157`) — and
+      other surfaces (team bar, item badges, perk badges) only render inside `#map-screen`, so
+      they vanish the moment `showScreen` swaps to a battle, catch or item screen.
+  - [ ] Scope to confirm with the user: which menus. Most likely the team/items/perks readouts
+        rather than the Pokédex/Achievements/Settings icons, which already persist on the map.
+  - [ ] The pattern to copy is the one the auto-play indicator already uses: a body-appended
+        fixed element outside every `.screen`, since `showScreen` (`js/ui.js:111`) only toggles
+        `.screen` elements and leaves body-level nodes alone. `#auto-status` is a working
+        precedent in this repo now.
+  - [ ] Watch the compact-layout work in Phase 2: `#map-container` and the `100vh` screens are
+        already the hard constraint there, and anything made permanently visible competes for
+        the same space.
+
+- [ ] **Fully unattended runs black out constantly — the team never grows.** Confirmed in
+      testing and by the player. Catch nodes are stops, so auto plays the entire campaign with
+      the starter alone; a test run reached the first gym at a solo Lv14 and lost, and early
+      gyms already field 3 Pokémon. No level knob fixes being outnumbered 3-to-1.
+  - [ ] This is the decision to make before any easy-mode level tuning. Options, cheapest first:
+        **(a)** an opt-in "auto also catches" setting that picks a catch target by the same kind
+        of deterministic policy `chooseAutoNode` uses — it breaks the "never spend a decision"
+        rule on purpose, and is the only option that makes unattended runs actually viable;
+        **(b)** front-load catch nodes into early layers so the team is built in one short burst
+        of input and the rest of the map is uninterrupted (already a Phase 3 item);
+        **(c)** the easy-mode level cap (+2), which helps the starter survive but does not solve
+        the numbers.
+  - [ ] Note (a) and (b) compose: front-loading decides WHEN you are asked, (a) decides whether
+        you are asked at all.
+
+
 ### Bigger features
 
 - [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream
