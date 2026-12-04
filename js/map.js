@@ -1240,7 +1240,7 @@ function getNodeLabel(node) {
     (state.gen2Mode || (typeof getRunGen === 'function' && ['3', '4', '5'].includes(getRunGen())));
   const labels = {
     [NODE_TYPES.START]:      'Start',
-    [NODE_TYPES.BATTLE]:     'Wild Battle — no XP',
+    [NODE_TYPES.BATTLE]:     'Wild Battle — +1 level',
     [NODE_TYPES.CATCH]:      'Catch Pokemon',
     [NODE_TYPES.ITEM]:       'Item',
     [NODE_TYPES.QUESTION]:   'Random Event',
