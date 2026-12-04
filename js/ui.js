@@ -3714,9 +3714,9 @@ async function animateInteractiveEvents(events, pTeam, eTeam, hpTrack) {
 
 // Show the command bar and resolve with the player's chosen action:
 //   { type:'attack', move } | { type:'switch', idx }
-function awaitPlayerAction(pTeam, pIdx, enemyActive) {
+function awaitPlayerAction(pTeam, pIdx, enemyActive, switchedLast = false) {
   return new Promise(resolve => {
-    if (_battleAuto) { resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive)); return; }
+    if (_battleAuto) { resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive, switchedLast)); return; }
     const cmd = document.getElementById('battle-command');
     const moveWrap = document.getElementById('battle-move-buttons');
     const moves = getMovesForPokemon(pTeam[pIdx]);
@@ -3746,7 +3746,8 @@ function awaitPlayerAction(pTeam, pIdx, enemyActive) {
       if (idx === null) return; // cancelled — leave the command bar up
       cleanup(); resolve({ type: 'switch', idx });
     };
-    document.getElementById('btn-battle-auto').onclick = () => { _battleAuto = true; cleanup(); resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive)); };
+    // Pressing Auto mid-battle is not a post-switch turn, so no cooldown applies.
+    document.getElementById('btn-battle-auto').onclick = () => { _battleAuto = true; cleanup(); resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive, false)); };
   });
 }
 

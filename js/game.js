@@ -3016,14 +3016,28 @@ function canAffect(attacker, defender) {
     !m.noDamage && getTypeEffectiveness(m.type, defender.types || ['Normal']) > 0);
 }
 
-function aiPlayerAction(active, team, idx, enemy) {
+function aiPlayerAction(active, team, idx, enemy, switchedLast = false) {
   // Auto mode: if the active Pokémon can't touch the enemy (immunity) but a
   // benched teammate can, switch instead of failing attacks forever.
   if (!canAffect(active, enemy)) {
     const alt = team.findIndex((p, i) => i !== idx && p.currentHp > 0 && canAffect(p, enemy));
     if (alt >= 0) return { type: 'switch', idx: alt };
   }
-  return { type: 'attack', move: bestMoveVs(active, enemy) };
+  const myMove = bestMoveVs(active, enemy);
+  // Bail off a Pokémon about to be knocked out when a benched one survives the
+  // hit — unless there's a KO to take first, or we just switched (the same
+  // one-turn cooldown the enemy gets, which is what stops double-switching).
+  // Deliberately WITHOUT the enemy's rng() < 0.85 roll: that roll exists to make
+  // the opponent imperfect, which is not wanted for the side that has to clear a
+  // run unattended, and skipping it keeps the auto path from consuming rng.
+  if (!switchedLast && calcDamagePreview(active, enemy, myMove) < enemy.currentHp) {
+    const incoming = calcDamagePreview(enemy, active, bestMoveVs(enemy, active));
+    if (incoming >= active.currentHp) {
+      const t = bestSwitchTarget(team, idx, enemy);
+      if (t && t.survives) return { type: 'switch', idx: t.idx };
+    }
+  }
+  return { type: 'attack', move: myMove };
 }
 
 // True mutual-immunity standoff: no alive member of either side can affect
@@ -3048,18 +3062,28 @@ function chooseEnemyAction(active, team, idx, playerActive, switchedLast) {
   const aboutToDie = playerDmg >= active.currentHp;
 
   if (aboutToDie && !switchedLast) {
-    const cands = team.map((p, i) => ({ p, i })).filter(x => x.i !== idx && x.p.currentHp > 0);
-    let pick = null, bestScore = -Infinity, pickSurvives = false;
-    for (const c of cands) {
-      const incoming = calcDamagePreview(playerActive, c.p, bestMoveVs(playerActive, c.p));
-      const outgoing = calcDamagePreview(c.p, playerActive, bestMoveVs(c.p, playerActive));
-      const survives = incoming < c.p.currentHp;
-      const score = (survives ? 1000 : 0) + outgoing - incoming;
-      if (score > bestScore) { bestScore = score; pick = c.i; pickSurvives = survives; }
-    }
-    if (pick !== null && pickSurvives && rng() < 0.85) return { type: 'switch', idx: pick };
+    const t = bestSwitchTarget(team, idx, playerActive);
+    if (t && t.survives && rng() < 0.85) return { type: 'switch', idx: t.idx };
   }
   return { type: 'attack', move: myMove };
+}
+
+// Best benched candidate to bring in against `opponentActive`: prefers one that
+// survives the incoming hit, then the best damage trade. Consumes NO rng, so
+// either side can call it — the caller decides whether to act on the answer.
+// Returns null when the bench is empty.
+function bestSwitchTarget(team, idx, opponentActive) {
+  let pick = null, bestScore = -Infinity, pickSurvives = false;
+  for (let i = 0; i < team.length; i++) {
+    if (i === idx || team[i].currentHp <= 0) continue;
+    const p = team[i];
+    const incoming = calcDamagePreview(opponentActive, p, bestMoveVs(opponentActive, p));
+    const outgoing = calcDamagePreview(p, opponentActive, bestMoveVs(p, opponentActive));
+    const survives = incoming < p.currentHp;
+    const score = (survives ? 1000 : 0) + outgoing - incoming;
+    if (score > bestScore) { bestScore = score; pick = i; pickSurvives = survives; }
+  }
+  return pick === null ? null : { idx: pick, survives: pickSurvives };
 }
 // Interactive driver over the shared round-stepper (battle.js). The engine
 // loop, damage, items, statuses and turn order are the SAME code the Battle
@@ -3083,13 +3107,15 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
   if (aborted()) return result(false);
 
   let enemySwitchedLast = false;
+  let playerSwitchedLast = false;
   const io = {
     interactive: true,
     allowStruggle: !!opts.allowStruggle, // Battle Tower manual mode
     playerAction: async c => {
       battleSpeedMultiplier = _battleAuto ? SKIP_SPEED : 1;
-      const action = await awaitPlayerAction(pTeam, c.pIdx, eTeam[c.eIdx]);
+      const action = await awaitPlayerAction(pTeam, c.pIdx, eTeam[c.eIdx], playerSwitchedLast);
       if (aborted()) throw BATTLE_ABORTED;
+      playerSwitchedLast = action.type === 'switch';
       return action;
     },
     enemyAction: c => {
@@ -3133,6 +3159,7 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
         const nextIdx = _battleAuto ? pTeam.findIndex(p => p.currentHp > 0) : await openPartySelector(pTeam, ctx.pIdx, true);
         if (aborted()) return result(false);
         ctx.pIdx = nextIdx;
+        playerSwitchedLast = true; // mirror of the enemy replacement above
         ctx.playerParticipants.add(nextIdx);
         await animateInteractiveEvents([{ type: 'send_out', side: 'player', idx: nextIdx, name: pTeam[nextIdx].nickname || pTeam[nextIdx].name }], pTeam, eTeam, hpTrack);
       }
