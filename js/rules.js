@@ -111,7 +111,7 @@ const POKELIKE_RULES = {
       "Type immunities (×0) are real: an immune move deals no damage ('No effect!'; the move buttons " +
       "show a ×0 tag). The AI picks its strongest move that affects the target; a Pokémon with NO move " +
       "that affects the target resorts to typeless Struggle (50 power) so auto battles can't deadlock.",
-    auto: "An Auto button lets the AI play your turns.",
+    auto: "An Auto button lets the AI play your turns for the current battle. A separate campaign Auto-Play toggle (map header, or Settings) keeps it on for every battle AND walks the map for you, stopping whenever a node or prompt needs a human choice — catch, item, trade, move tutor, shiny, legendary, a perk draft or an evolution branch with no pre-set plan. It retries a lost floor up to 3 times, then hands back. It never spends items and never starts a new run.",
     xp_rewards: { wild: 1, trainer: 2, rival: 3, gym: 3, elite: 3 },
     xp_note:
       "The WHOLE team shares XP; fainted members earn one level less (min +1), so nobody falls behind " +

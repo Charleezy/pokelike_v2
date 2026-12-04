@@ -254,6 +254,11 @@ async function initGame() {
     continueBtn.style.display = '';
     continueBtn.onclick = async () => {
       if (!loadRun()) return;
+      // Arm the auto driver here too. Resuming straight into a node calls
+      // onNodeClick WITHOUT going through showMapScreen, so without this auto
+      // would sit dormant after a reload with no indicator at all. The step
+      // re-arms on transient conditions, so one arm is enough to self-start.
+      if (typeof armAutoStep === 'function') armAutoStep();
       if (state.pendingRetry) { showLevelRetryScreen(); return; }
       if (Array.isArray(state.pendingPerkDraft) && state.pendingPerkDraft.length) await showPerkDraft();
       if (state.currentNode && !state.currentNode.visited) {
@@ -739,18 +744,57 @@ function chooseAutoNode(nodes) {
 }
 
 const AUTO_STEP_DELAY_MS = 450;
+const AUTO_MAX_RETRIES = 3;
+// Slower cadence for re-arming after a transient bail, so the recovery poll is
+// cheap while a battle is on screen.
+const AUTO_REARM_DELAY_MS = 1500;
+// Body-appended overlays that sit OVER whatever screen is active. showScreen()
+// only toggles .screen elements, so the active screen can still be the map
+// while one of these covers it -- the driver must not click a node underneath.
+const AUTO_BLOCKING_OVERLAYS = [
+  'tutorial-overlay', 'eevee-choice-overlay', 'gba-dialog-overlay',
+  'item-equip-modal', 'usable-item-modal', 'move-upgrade-modal',
+  'swap-trait-overlay', 'settings-modal', 'tab-takeover-overlay',
+];
+
+// Several of these live in the DOM permanently and are toggled with
+// display:none (#eevee-choice-overlay and #gba-dialog-overlay among them), so
+// testing for EXISTENCE would report a block that isn't there. Test visibility.
+function autoOverlayVisible(el) {
+  if (!el || !document.body.contains(el)) return false;
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+// Screens auto can LAND on but cannot resolve -- it entered the node (a '?'
+// that resolved into one of these, say) and now a human has to choose. The
+// driver has to name them: otherwise the indicator keeps reading "playing"
+// while the run sits waiting, which is the silent stall this exists to avoid.
+const AUTO_WAITING_SCREENS = {
+  'catch-screen': 'a Pokemon to catch',
+  'item-screen': 'an item to pick',
+  'swap-screen': 'a team slot to free up',
+  'trade-screen': 'a trade to accept or decline',
+  'shiny-screen': 'a shiny to take or leave',
+};
+
+function autoBlockingOverlay() {
+  return AUTO_BLOCKING_OVERLAYS.find(id => autoOverlayVisible(document.getElementById(id))) || null;
+}
 let _autoStepPending = false;
 
 // Arm exactly ONE driver step. showMapScreen is the hook because every node
 // completion funnels through it -- including startMap and the deadlock retreat,
 // both of which are legitimate "we are on the map now" moments. The pending flag
 // is what keeps two scheduled steps from stacking.
-function armAutoStep() {
+function armAutoStep(delay = AUTO_STEP_DELAY_MS) {
   if (_autoStepPending) return;
   if (!getSettings().campaignAuto || state.isEndlessMode) return;
   _autoStepPending = true;
   const myGen = runGeneration;
-  setTimeout(() => { _autoStepPending = false; autoStep(myGen); }, AUTO_STEP_DELAY_MS);
+  setTimeout(() => { _autoStepPending = false; autoStep(myGen); }, delay);
 }
 
 // Name what is blocking, so a stop never looks like a stall.
@@ -765,12 +809,38 @@ function autoStopReason(open) {
 }
 
 function autoStep(myGen) {
+  // Terminal bails: something else is now in charge, so this step is finished
+  // and must NOT re-arm.
   if (myGen !== runGeneration) return;                                 // a new run is driving
   if (!getSettings().campaignAuto) { clearAutoStatus(); return; }      // toggled off while waiting
   if (state.isEndlessMode) return;                                     // the Tower has its own driver
-  if (document.querySelector('.screen.active')?.id !== 'map-screen') return;
-  if (_nodeClickBusy) return;
-  if (!state.map) return;
+
+  // Transient bails: mid-battle, mid-screen-transition, or a node is still
+  // resolving. These MUST re-arm. A step that simply returned here would leave
+  // auto dormant until the next showMapScreen -- and if the bail was a
+  // transition race, that call has already happened, so auto would sit there
+  // with the toggle on, a stale reason showing, and an enterable node in front
+  // of it. That is the silent stall this feature exists to avoid.
+  const screenId = document.querySelector('.screen.active')?.id;
+  if (!state.map || _nodeClickBusy || screenId !== 'map-screen') {
+    // Say so when we are parked on a screen only the player can clear.
+    if (AUTO_WAITING_SCREENS[screenId]) setAutoStatus('paused', AUTO_WAITING_SCREENS[screenId] + ' needs you');
+    armAutoStep(AUTO_REARM_DELAY_MS);
+    return;
+  }
+
+  // An overlay over the map is either a decision for the player (an evolution
+  // branch with no plan, a dialog) or a modal they opened. Either way, say so
+  // and wait -- clicking a node underneath it hangs the run.
+  const overlay = autoBlockingOverlay();
+  if (overlay) {
+    const named = { 'eevee-choice-overlay': 'an evolution choice', 'gba-dialog-overlay': 'a prompt',
+                    'move-upgrade-modal': 'a move upgrade', 'usable-item-modal': 'an item',
+                    'item-equip-modal': 'an item', 'swap-trait-overlay': 'a swap' };
+    setAutoStatus('paused', (named[overlay] || 'something on screen') + ' needs you');
+    armAutoStep(AUTO_REARM_DELAY_MS);
+    return;
+  }
 
   const open = getAccessibleNodes(state.map).filter(n => !n.visited);
   const pick = chooseAutoNode(open);
@@ -830,7 +900,10 @@ function showMapScreen() {
   saveRun();
 
   if (!localStorage.getItem('poke_tutorial_seen')) {
-    showTutorialOverlay();
+    // Under auto-play the tutorial is not a decision, and its click-anywhere
+    // overlay would sit over the map blocking the driver. Mark it seen instead.
+    if (getSettings().campaignAuto) localStorage.setItem('poke_tutorial_seen', '1');
+    else showTutorialOverlay();
   }
   armAutoStep();
 }
@@ -3587,6 +3660,11 @@ async function showGameOver() {
 
 async function doGameOver() {
   localStorage.setItem('poke_win_streak', '0');
+  // The run is over. Auto stops here and never starts a new one -- the driver
+  // only ever arms from showMapScreen and the title screen is not it, but the
+  // indicator still has to say so or the player returns to an unexplained title.
+  // The toggle stays ON, so a run they start later picks auto back up.
+  if (getSettings().campaignAuto) setAutoStatus('paused', 'the run ended — start a new one when you like');
   clearSavedRun();
   if (typeof syncToCloud === 'function') {
     await Promise.race([syncToCloud(), new Promise(r => setTimeout(r, 3000))]);
@@ -3651,10 +3729,34 @@ function showLevelRetryScreen() {
   state.pendingRetry = true;
   saveRun();
   showScreen('gameover-screen');
+
+  // Auto-play retries a floor, but only AUTO_MAX_RETRIES times in a row. A retry
+  // cannot hard-loop -- retryCurrentMap restores the team and items from
+  // mapStartSnapshot and reseeds for a fresh layout -- so the cap is not there to
+  // prevent a deadlock. It is there so an unattended run cannot spend hours
+  // re-attempting a floor the team cannot clear. state.mapRetries is already
+  // maintained and already zeroed by startMap, which is the reset point we want.
+  // A retry the PLAYER clicks is not blocked: auto resumes afterwards and the
+  // counter keeps climbing, so a deliberate further attempt still plays out.
+  if (getSettings().campaignAuto) {
+    const attempts = state.mapRetries || 0;
+    if (attempts < AUTO_MAX_RETRIES) {
+      setAutoStatus('running', null);
+      // Deferred, NOT called inline: showLevelRetryScreen runs from the battle's
+      // loss path, so retryCurrentMap -> startMap -> showMapScreen would execute
+      // while that battle is still unwinding. Let the stack clear first.
+      const myGen = runGeneration;
+      setTimeout(() => { if (myGen === runGeneration && getSettings().campaignAuto) retryCurrentMap(); }, AUTO_STEP_DELAY_MS);
+    } else {
+      setAutoStatus('paused', `level ${state.currentMap + 1} lost ${attempts} times — your call`);
+    }
+  }
 }
 
 function showWinScreen() {
   showScreen('win-screen');
+  // Victory is an ending too: stop, and never click Play Again.
+  if (getSettings().campaignAuto) setAutoStatus('paused', 'you won — Play Again is yours to press');
   document.getElementById('win-team').innerHTML = state.team.map(p => {
     const itemHtml = p.heldItem
       ? `<div style="display:flex;align-items:center;gap:4px;font-size:8px;color:var(--text-dim);margin-top:4px;">${itemIconHtml(p.heldItem, 14)}<span>${p.heldItem.name}</span></div>`

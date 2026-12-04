@@ -136,7 +136,35 @@ assets, which is the whole advantage of starting from an existing game.
 
 ### Phase 3 — idle auto-play
 
-The auto-battle machinery already exists; it just isn't reachable from campaign mode.
+**Built** (browser foreground; the Tauri shell in Phases 1–2 is still not started).
+Design: `docs/superpowers/specs/2026-12-03-idle-auto-play-design.md`.
+Plan: `docs/superpowers/plans/2026-12-03-idle-auto-play.md`.
+
+- [x] **`campaignAuto` setting** (`getSettings()`, `js/data.js`) — deliberately NOT in `state`,
+      which would break saves. Toggled from the map header, the map actions cluster, or Settings;
+      all three stay in sync via `renderAutoToggles()`.
+- [x] **Battles** — `_battleAuto` reads the toggle on every battle entry instead of resetting to
+      false, which is also what makes the toggle apply to a fight already in progress. The badge
+      screen and Elite prep screen auto-advance; the perk draft deliberately does not.
+- [x] **Map driver** — `armAutoStep` / `autoStep` wrap `showMapScreen`, rank nodes with
+      `chooseAutoNode` and call `onNodeClick` directly. Consumes **no `rng()`**.
+- [x] **Stops with a reason**, in a body-appended fixed indicator (`setAutoStatus`) rather than
+      anything inside `#map-screen` — most stops happen on a screen that replaces the map.
+- [x] **Retries a lost floor up to 3 times** (`AUTO_MAX_RETRIES`), then hands back. Stops at a
+      true game over and at victory, and never starts a new run.
+- [x] **Skips the tutorial overlay** under auto; its click-anywhere blocker would stall the driver.
+- [ ] Still open from this phase: front-loading interactive nodes into early layers, and the
+      dedicated idle speed. Both deliberately out of scope — see below.
+
+⚠ **Known limitation:** a run left idling in a tab will hit `showTabTakeoverNotice`
+(`js/game.js:46`) if a second tab writes, which hard-blocks with only a reload button.
+
+⚠ **Auto never grows the team.** Catch nodes are stops, so a fully unattended run plays the
+whole campaign with just the starter. In testing that run reached the first gym at Lv14 solo and
+lost. This matters more for auto-play difficulty than the level cap does, and it is the thing to
+weigh before adding an easy mode.
+
+The auto-battle machinery already existed; it just wasn't reachable from campaign mode.
 
 - [ ] Campaign battles always take the interactive path — the only branch reaching `runBattle`
       is `state.isEndlessMode && !endlessManual` (`js/game.js:3121`). **Don't** relax that
