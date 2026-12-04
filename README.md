@@ -697,15 +697,26 @@ surfacing information that's already in the data, **without changing how battles
       `js/data.js` plus 8 call sites in `js/game.js`. A full scan of `js/`, `css/` and
       `index.html` for the Cyrillic and Greek blocks now reports zero homoglyphs anywhere.
 
-- [ ] **The enemy AI double-switches after a KO.** Reported from play: when the opponent's
-      active Pokémon faints, the AI sends in a replacement and then — with no player action in
-      between — switches again. It doesn't read as a bluff, so most likely the forced
-      KO-replacement pick and the voluntary start-of-turn switch heuristic both fire on the same
-      turn. Fix either end: make the replacement pick the right Pokémon the first time, or
-      suppress the voluntary switch on the turn immediately after a forced replacement.
-      Unverified in code — start from the enemy replacement path and the AI switch decision in
-      `js/battle.js`. Worth fixing before idle auto-play ships: a wasted enemy turn the player
-      didn't cause reads as a bug when you're only watching.
+- [ ] **The enemy AI double-switches after a KO. Diagnosed — two causes, compounding.**
+      Reported from play, and confirmed in code. When the enemy's active faints, the replacement
+      at `js/game.js:3118-3124` is a blind `eTeam.findIndex(p => p.currentHp > 0)` — **first
+      alive, no scoring at all** — even though `chooseEnemyAction` (`js/game.js:3042`) has a full
+      candidate-scoring switch brain right beside it. Then, separately, that replacement
+      **never sets `enemySwitchedLast`** (it's only assigned in `io.enemyAction`,
+      `js/game.js:3095-3099`). So the next round runs `chooseEnemyAction` with
+      `switchedLast === false`, the `aboutToDie && !switchedLast` guard at `js/game.js:3050`
+      — which exists precisely to stop back-to-back switches — doesn't fire, the freshly sent
+      first-alive mon is indeed about to die, and it switches again. Not a bluff: a bad pick
+      followed by a guard that was bypassed.
+  - [ ] Fix both ends: score the forced replacement with the same
+        `(survives ? 1000 : 0) + outgoing - incoming` scoring `chooseEnemyAction` already uses,
+        and set `enemySwitchedLast = true` after a forced replacement.
+  - [ ] ⚠ **This makes the game slightly HARDER.** The double-switch currently donates the enemy
+        a wasted turn every time it fires. Removing it is a real difficulty increase, so it
+        should land alongside or after any easy-mode work, not before it.
+  - [ ] The player's auto-mode KO replacement is **the same blind first-alive pick**
+        (`js/game.js:3127`). Fixing that one helps the player, and is the mirror image of this.
+
 
 ## Disclaimer
 
