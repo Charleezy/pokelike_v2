@@ -716,14 +716,25 @@ surfacing information that's already in the data, **without changing how battles
       — which exists precisely to stop back-to-back switches — doesn't fire, the freshly sent
       first-alive mon is indeed about to die, and it switches again. Not a bluff: a bad pick
       followed by a guard that was bypassed.
-  - [ ] Fix both ends: score the forced replacement with the same
-        `(survives ? 1000 : 0) + outgoing - incoming` scoring `chooseEnemyAction` already uses,
-        and set `enemySwitchedLast = true` after a forced replacement.
-  - [ ] ⚠ **This makes the game slightly HARDER.** The double-switch currently donates the enemy
-        a wasted turn every time it fires. Removing it is a real difficulty increase, so it
-        should land alongside or after any easy-mode work, not before it.
-  - [ ] The player's auto-mode KO replacement is **the same blind first-alive pick**
-        (`js/game.js:3127`). Fixing that one helps the player, and is the mirror image of this.
+  - [x] **Decided: fix the flag only, leave the replacement pick dumb.** Set
+        `enemySwitchedLast = true` after a forced replacement and stop there. The other half
+        considered — scoring the replacement with `chooseEnemyAction`'s own
+        `(survives ? 1000 : 0) + outgoing - incoming` — was **rejected**: the opponent is allowed
+        to misplay, and making it pick better is a difficulty increase nobody asked for while
+        auto-play is still unproven. After the fix the enemy still sends in a possibly-bad
+        first-alive pick and may still stand in and die. It just won't burn a turn switching
+        straight back out.
+  - [ ] This is a one-turn suppression, not a switching nerf: the `aboutToDie && !switchedLast`
+        guard (`js/game.js:3050`) already gives every voluntary switch the same one-turn
+        cooldown, and `io.enemyAction` (`js/game.js:3095`) already sets the flag for those. The
+        forced-replacement path is the only one that skips it.
+  - [ ] ⚠ Still a slight difficulty increase, since the double-switch currently donates the
+        enemy a wasted turn. Small, but it should land alongside or after easy-mode work rather
+        than before it.
+  - [ ] **Separate, and on the player's side:** auto-mode's own KO replacement is the same blind
+        first-alive pick (`js/game.js:3127`), and `aiPlayerAction` (`js/game.js:3019`) never
+        switches at all except on total type immunity. Improving those helps the player and does
+        not touch opponent difficulty — track it with the Phase 5 auto-AI item, not here.
 
 
 ## Disclaimer
