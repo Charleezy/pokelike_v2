@@ -3714,6 +3714,30 @@ async function animateInteractiveEvents(events, pTeam, eTeam, hpTrack) {
 
 // Show the command bar and resolve with the player's chosen action:
 //   { type:'attack', move } | { type:'switch', idx }
+// Auto-play status, as a body-appended fixed element rather than anything
+// inside #map-screen. Most stops happen on a screen that REPLACES the map --
+// the perk draft, the evolution prompt, and the catch / item / swap / trade
+// screens -- and showScreen() only toggles .screen elements, so an indicator
+// in the map header would be invisible for exactly the stops that need
+// explaining. Same trick #item-equip-modal and #gba-dialog-overlay already use.
+// First param is `mode`, NOT `state`: `state` is the game's mutable global and
+// everything here shares one scope, so a parameter of that name would shadow it.
+function setAutoStatus(mode, reason) {
+  let el = document.getElementById('auto-status');
+  if (mode === 'off') { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'auto-status';
+    document.body.appendChild(el);
+  }
+  el.classList.toggle('paused', mode === 'paused');
+  el.textContent = mode === 'paused'
+    ? 'AUTO PAUSED — ' + (reason || 'waiting on you')
+    : 'AUTO ▶ playing';
+}
+
+function clearAutoStatus() { setAutoStatus('off', null); }
+
 // The campaign auto-play toggle, mirrored in the map header (mobile) and the
 // map actions cluster (desktop). Both read the same `campaignAuto` setting, so
 // flipping either one updates the other. The stop-reason indicator is a
