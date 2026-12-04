@@ -136,7 +136,40 @@ assets, which is the whole advantage of starting from an existing game.
 
 ### Phase 3 — idle auto-play
 
-The auto-battle machinery already exists; it just isn't reachable from campaign mode.
+**Built** (browser foreground; the Tauri shell in Phases 1–2 is still not started).
+Design: `docs/superpowers/specs/2026-12-03-idle-auto-play-design.md`.
+Plan: `docs/superpowers/plans/2026-12-03-idle-auto-play.md`.
+
+- [x] **`campaignAuto` setting** (`getSettings()`, `js/data.js`) — deliberately NOT in `state`,
+      which would break saves. Toggled from the map header, the map actions cluster, or Settings;
+      all three stay in sync via `renderAutoToggles()`.
+- [x] **Battles** — `_battleAuto` reads the toggle on every battle entry instead of resetting to
+      false, which is also what makes the toggle apply to a fight already in progress. The badge
+      screen and Elite prep screen auto-advance; the perk draft deliberately does not.
+- [x] **Map driver** — `armAutoStep` / `autoStep` wrap `showMapScreen`, rank nodes with
+      `chooseAutoNode` and call `onNodeClick` directly. Consumes **no `rng()`**.
+- [x] **Stops with a reason**, in a body-appended fixed indicator (`setAutoStatus`) rather than
+      anything inside `#map-screen` — most stops happen on a screen that replaces the map.
+- [x] **Retries a lost floor up to 3 times** (`AUTO_MAX_RETRIES`), then hands back. Stops at a
+      true game over and at victory, and never starts a new run.
+- [x] **Skips the tutorial overlay** under auto; its click-anywhere blocker would stall the driver.
+- [ ] Still open from this phase: front-loading interactive nodes into early layers, and the
+      dedicated idle speed. Both deliberately out of scope — see below.
+
+- [x] **Battle Tower is excluded on both sides.** `shouldAutoBattle()` picks `endlessAuto` in
+      the Tower and `campaignAuto` in the campaign, so a campaign toggle cannot take over a Tower
+      run set to Manual — `runBattleScreen`'s interactive branch is shared between the two, and
+      reading `campaignAuto` there unconditionally would have silently hijacked it.
+
+⚠ **Known limitation:** a run left idling in a tab will hit `showTabTakeoverNotice`
+(`js/game.js:46`) if a second tab writes, which hard-blocks with only a reload button.
+
+⚠ **Auto never grows the team.** Catch nodes are stops, so a fully unattended run plays the
+whole campaign with just the starter. In testing that run reached the first gym at Lv14 solo and
+lost. This matters more for auto-play difficulty than the level cap does, and it is the thing to
+weigh before adding an easy mode.
+
+The auto-battle machinery already existed; it just wasn't reachable from campaign mode.
 
 - [ ] Campaign battles always take the interactive path — the only branch reaching `runBattle`
       is `state.isEndlessMode && !endlessManual` (`js/game.js:3121`). **Don't** relax that
@@ -241,13 +274,36 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       the same one that skips the prep screen, so a mid-gauntlet reload can't farm free heals.
       Losing still restarts the whole gauntlet (`retryCurrentMap` resets `eliteIndex`), so the
       league is easier but not trivial. Documented in `js/rules.js` in both surfaces.
-- [ ] **Wild battles should grant 0.5 levels.** Commit `1d832fd` deliberately set them to zero:
-      `baseGainOverride = 0` at `js/game.js:1086` (alpha mini-boss too, `js/game.js:2225`),
-      hard-skipped at `js/game.js:3208`. Current table — wild/alpha/legendary 0, trainer 2, gym
-      leader 3, rival 3, Elite 3. Half-levels need **fractional XP support** in `applyLevelGain`
-      (`js/battle.js:623`), which today works in whole levels with a catch-up bonus
-      (`js/battle.js:641-644`) and a `−1` for fainted mons (`js/battle.js:648-651`). Simplest
-      version: accumulate a fractional pool per mon and convert at 1.0.
+- [x] **Wild battles grant +1 level.** Done, and at a whole level rather than the 0.5 originally
+      sketched here — which is why it needed **no fractional XP support at all**. `applyLevelGain`
+      (`js/battle.js:622`) already works in whole levels, so the change was `baseGainOverride`
+      0 → 1 at the wild call site (`js/game.js:1091`). The `baseGainOverride === 0` hard-skip
+      (`js/game.js:3293`) now simply stops applying to wild fights.
+      The safety net is the **per-map level cap** (`getLevelCapForMap`, `js/game.js:3153` — the
+      highest level on this map's gym leader team), which is what made this safe to do after
+      earlier hesitation: a team can farm wild nodes and still never outpace the boss it is
+      walking toward.
+  - [x] Side effect, accepted deliberately: because wild battles no longer hit the zero-XP
+        skip, they now also earn **catch-up levels** (`js/battle.js:640-643`) and the Lucky Egg
+        roll on top of the +1. In practice catch-up rarely fires on a wild fight, since wild
+        levels are scaled to the player's own band (`js/game.js:1027`) — and when it does fire
+        it is filling exactly the entry trough it was written for. The cap bounds the total
+        either way.
+  - [x] New table — **wild 1**, trainer 2, rival 3, gym leader 3, Elite 3; legendary and alpha
+        mini-boss still 0.
+  - [x] **Battle Tower wild fights stay at 0** (`wildBaseGain()`, `js/game.js`). `doBattleNode` is
+        not campaign-only — `onEndlessNodeClick` delegates Tower battle nodes to `onNodeClick` —
+        and the Tower passes `Infinity` as its level cap, so the +1 there would have been
+        unbounded against a mode with its own fixed level pacing. The cap is the whole safety
+        argument for this change, so where there is no cap there is no +1.
+  - [ ] **Open: should alpha mini-bosses and legendaries stay at 0?** Both still pass
+        `baseGainOverride = 0` (`js/game.js:2242`, `js/game.js:2753`). The argument for leaving
+        them is that each already pays out its own reward — a held item, or the legendary itself.
+        The argument against is that an alpha is a *harder* wild encounter now granting strictly
+        less than the plain wild fight beside it, which reads backwards.
+  - [x] Documented. `js/rules.js` updated in both surfaces — `xp_rewards.wild` 0 → 1, the
+        `xp_note` and `BATTLE` node description, and both player-facing rules lines — plus the
+        map node tooltip label, which still read "Wild Battle — no XP" (`js/map.js:1243`).
 - [ ] **Losing a battle should retry that battle after a delay.** This is net-new — the existing
       retry is *floor*-scoped and is not what's wanted. `showGameOver` (`js/game.js:3341`) routes
       to `showLevelRetryScreen` (`js/game.js:3386`) when
@@ -255,6 +311,14 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       (`js/game.js:3364`) restores `mapStartSnapshot`, resets `eliteIndex` to 0, **reseeds the
       rng and regenerates the whole map layout**, then restarts the floor from node 1. Losing one
       battle throws away the entire floor's progress.
+  - [ ] ⚠ **Open concern: a per-battle retry can be genuinely unwinnable, and the floor retry
+        cannot.** Raised in design discussion. Walk into a fight with one injured Pokémon left
+        and retrying *that fight* restores nothing — same team, same enemy, lost again, forever.
+        The floor retry has no such failure mode precisely because it is coarser:
+        `retryCurrentMap` restores team and items from `mapStartSnapshot` and reseeds for a new
+        layout, so every attempt starts from a genuinely recoverable position. If the per-battle
+        version is built it needs a bail-out — N attempts, then fall through to the floor retry —
+        and it is worth asking first whether the floor retry already covers the need.
       What a per-battle retry needs:
   - [ ] A pre-battle snapshot — same `JSON.parse(JSON.stringify(...))` shape as
         `mapStartSnapshot` (`js/game.js:669-673`: `team`, `items`, `maxTeamSize`), taken on entry
@@ -485,6 +549,151 @@ surfacing information that's already in the data, **without changing how battles
 - [ ] Abilities (present in the project this one was cloned from) are **not planned**. They'd
       change battle outcomes, which is the opposite of the goal here.
 
+- [ ] **The gym tooltip shows all 6 of a leader's Pokémon, but early gyms only field 3.**
+      Reported from play. `gymBuildOpts()` (`js/game.js:1103`) sets `teamSize` from
+      `state.currentMap` alone — maps 0–1 → 3, map 2 → 4, map 3 → 5, maps 4+ → 6 — and
+      `buildBossTeam` (`js/data.js:2002-2005`) trims to **the first `teamSize - 1` entries plus
+      the last one**, since the canonical tables are written ace-last. The preview
+      (`bossTeamRows`, `js/map.js:1159`, called from `getNodeLabel`'s boss branch at
+      `js/map.js:1232`) renders `leader.team` with no reference to `teamSize`, so it over-promises
+      by omission — the trainer tooltip right next to it is explicitly accurate
+      (`js/map.js:1131-1134`). So Brock on map 0 fights Geodude, Rhyhorn, Onix; Omanyte, Kabuto
+      and Graveler are shown and never appear.
+  - [ ] **The subset is deterministic — no `rng()` reaches it.** The trim `return` fires before
+        every rng line in `buildBossTeam`; the shuffle at `js/data.js:2010` is only reachable
+        when a declared team is *smaller* than `teamSize`, which never happens for gyms (all six
+        tables declare exactly 6 — `GYM_LEADERS` 240, `JOHTO_` 442, `HOENN_` 582, `SINNOH_` 1546,
+        `UNOVA_` 1709, `ELITE_4` 331). So the preview can mark the real fighters from the array
+        index alone, with no pre-rolling and no change to build order.
+  - [ ] Mark by index, **not by level**. The rule is "first N-1 plus last"; it only looks like
+        "highest level" because the tables are ordered that way. Brawly (21/21/22/23/23/23) and
+        Roxanne (8/8/9/9/10/10) have level ties a highest-level rule would get wrong.
+  - [ ] `bossTeamRows` is shared with the league tooltip, so the marking needs a per-call opt-in:
+        `doEliteGauntlet` (`js/game.js:1370`) passes no `teamSize`, so the Elite Four always
+        fields all 6, and rival/villain nodes (`js/game.js:1255-1280`) never call `buildBossTeam`
+        at all. Neither should be marked.
+  - [ ] `.tt-poke-row` is a plain flex row with no `position:relative` (`css/style.css:882-894`),
+        and there is no per-entry badge class to reuse — closest precedents are the dim
+        treatments `.party-entry--dis` (4280) and `.ach-card.locked .ach-sprite` (2245). Whatever
+        is added needs a matching `#map-node-tooltip.docked` rule (`css/style.css:4500-4505`) or
+        it renders at hover size on mobile.
+  - [ ] Already documented correctly in `js/rules.js:140-145` ("Early gyms field a subset
+        (3/4/5 members, always keeping the ace; full 6 from map 4)"), so only the preview is out
+        of step — no rules copy needs changing, just this README's tooltip entries
+        (`README.md:375-389`, `454-462`), which don't mention the subset.
+- [ ] **The gym tooltip prints raw declared levels, which are wrong in Tot runs.** Found next to
+      the above. `getNodeLabel` calls `bossTeamRows(leader.team)` with `showLevels` defaulting
+      true (`js/map.js:1234`), but in `state.bothGens` runs `runGymBattle` passes
+      `aceTarget = bothGensMapAceLevel(state.currentMap)` (`js/game.js:1150`), which rescales
+      every level inside `buildBossTeam` (`js/data.js:1996-1999`). The league tooltip already
+      guards exactly this by passing `!isTot` as `showLevels` (`js/map.js:1213`); the gym tooltip
+      doesn't. Either apply the same guard or compute the shifted levels for display.
+
+
+- [ ] **Gentleman and Ace Trainer never show their roster in the node tooltip.** Reported from
+      play. They render `Ace Trainer / +2 Levels — Various Pokemon` with no Pokémon rows, while
+      every other trainer class previews its exact team. Not a crash and not a stale comment —
+      `trainerNodeLabel` (`js/map.js:1141-1145`) deliberately falls back to a specialty blurb
+      when `planTrainerTeam` returns null, and `TRAINER_SPECIALTIES` (`js/map.js:341`, `346`)
+      has nothing better than `'Various Pokemon'` for these two.
+  - [ ] **The cause is a missing species pool, not a missing type.** No trainer class has a
+        `type` field at all. `TRAINER_BATTLE_CONFIG` (`js/game.js:2463-2572`) gives each class
+        `pool` / `gen2Pool` / `gen3Pool`, and `aceTrainer` (`js/game.js:2559`) and `oldGuy`
+        = Gentleman (`js/game.js:2568`) are the only two with `pool: null`. They are also the
+        only two missing from `ARCHETYPE_TYPES` (`js/game.js:2437-2442`), which is what Gens 4–5
+        use. So `planTrainerTeam` bails at `js/game.js:2626` and the tooltip has nothing to draw.
+  - [ ] **It only bites in some runs.** Gen 2 and Gen 3 populate `gen2Pool` / `gen3Pool` for both
+        classes, so they preview fine there. It's Gen 1, Gens 4–5 and Tot (`'all'`) that fall
+        through. Also note `js/map.js:79` blocks `aceTrainer` past `mapIndex >= 6`.
+  - [ ] ⚠ **The reason it was left this way: these two roll their team at battle time off the
+        main `rng()` stream.** `doTrainerNode`'s no-plan branch (`js/game.js:2676-2687`) calls
+        `getCatchChoices`, whose shuffle (`js/data.js:1476-1479`) draws `rng()` once per pool
+        entry — a **pool-size-dependent** number of draws, so it can't even be offset by a fixed
+        amount — plus a bare `getLevelForNode(node)` at `js/game.js:2669`. Pre-rolling these at
+        hover time would therefore shift the run's seed. By contrast the pooled classes are
+        already free: `planTrainerTeam` builds its own `seededRng(nodeSeed(node))`
+        (`js/game.js:2617`) that never touches `rng()`, and caches to `node.trainerPlan`
+        (`js/game.js:2651`), which `saveRun` persists. Their preview is **exact**, not an
+        approximation — tooltip and battle read the same cached plan.
+  - [ ] Three ways out, cheapest first: **(a)** give the two classes explicit `pool` arrays and
+        `ARCHETYPE_TYPES` entries, so the existing node-seeded path just works — the pattern the
+        other 13 classes already follow, and no seed change; **(b)** derive their ids from the
+        loaded BST bucket via `nodeRng`, which also means `doTrainerNode` must stop calling
+        `getCatchChoices` on that branch or the stream gets double-charged; **(c)** leave
+        generation alone and just say "roster unknown until the fight" instead of
+        "Various Pokemon". (a) is the one that actually answers the request.
+  - [ ] Note the precedent: `README.md:393-399` already records that adding the pooled preview
+        preserved the rng stream but *did* change which rosters appear, and calls that
+        unavoidable for any version of this feature. (a) would do the same for these two.
+
+
+- [ ] **Investigate crit chance per generation.** Today it is a single flat number with no gen
+      awareness at all: `critChance = 0.0625` (`js/battle.js:84`), ×1.5 damage
+      (`js/battle.js:87`), raised to `0.20` by a Scope Lens (`js/battle.js:85`; Razor Claw is
+      mentioned in the comment at `js/battle.js:83` but only `scope_lens` is actually checked —
+      worth confirming whether that is a bug or a stale comment).
+  - [ ] Establish what the real games actually did per gen, and **verify it rather than trusting
+        recall** — the shape to check is that Gen 1 derived crit rate from base Speed rather than
+        using a flat rate, that Gen 2 moved to a stage-based system around 1/16, and that later
+        gens kept a fixed base that was lowered again in Gen 7. Numbers unconfirmed; that is the
+        investigation.
+  - [ ] There is already precedent for per-gen mechanics to hang off: `applyEraStats()` /
+        `getStatsEra()` give each run's gen its own stat era, while the type chart deliberately
+        stays modern 18-type. A per-gen crit table would follow the stats precedent, not the
+        type-chart one.
+  - [ ] Related, same investigation: `js/rules.js:275` documents that **crits do not ignore stat
+        stages** here, which differs from the real games. Decide whether that is intentional
+        divergence or another thing to align.
+  - [ ] Note any change here alters battle outcomes, so it affects the auto-play difficulty read.
+        Worth holding until auto-play's baseline is measured.
+- [ ] **Make "Critical hit!" and "Super effective!" linger longer.** They currently flash past.
+  - [ ] The duration is **in CSS, not JS** — `spawnHitBanners` (`js/ui.js:3438`) is deliberately
+        fire-and-forget so the banner plays simultaneously with the HP tween. The timings are
+        `.hit-banner { animation: hit-banner-pop 1.45s ... }` (`css/style.css:4527`) and
+        `.hit-banner::after { animation: hit-banner-shine 1.45s ... }` (`css/style.css:4539`).
+        **Both must change together** or the shine desyncs from the banner it sits on.
+  - [ ] For reference, `.dmg-number` already runs 2s (`css/style.css:3954`), so the banners are
+        currently the shorter of the two; matching or exceeding it is a reasonable target.
+  - [ ] Separately, the text line `showBattleHitMessage` (`js/ui.js:3534`) auto-hides after
+        `Math.max(400, 1500 / battleSpeedMultiplier)` — that one *is* in JS and scales with speed.
+  - [ ] ⚠ **This is a no-op under auto-play as it stands.** `spawnHitBanners` returns early when
+        `battleSpeedMultiplier > 2` (`js/ui.js:3439`), and auto battles run at `SKIP_SPEED = 3`
+        — so the banners never render at all in exactly the mode where you are only watching.
+        Making them linger is pointless until that threshold or the idle speed is addressed,
+        which is the deferred "dedicated idle speed" item in Phase 3.
+
+
+- [ ] **Keep the menus always visible, the way the Pokédex button is.** Reported from play.
+      Today the map screen has two layout-exclusive button clusters — `.map-header` is mobile-only
+      and `.map-actions` desktop-only (`css/style.css:753`, `1606`, `index.html:143-157`) — and
+      other surfaces (team bar, item badges, perk badges) only render inside `#map-screen`, so
+      they vanish the moment `showScreen` swaps to a battle, catch or item screen.
+  - [ ] Scope to confirm with the user: which menus. Most likely the team/items/perks readouts
+        rather than the Pokédex/Achievements/Settings icons, which already persist on the map.
+  - [ ] The pattern to copy is the one the auto-play indicator already uses: a body-appended
+        fixed element outside every `.screen`, since `showScreen` (`js/ui.js:111`) only toggles
+        `.screen` elements and leaves body-level nodes alone. `#auto-status` is a working
+        precedent in this repo now.
+  - [ ] Watch the compact-layout work in Phase 2: `#map-container` and the `100vh` screens are
+        already the hard constraint there, and anything made permanently visible competes for
+        the same space.
+
+- [ ] **Fully unattended runs black out constantly — the team never grows.** Confirmed in
+      testing and by the player. Catch nodes are stops, so auto plays the entire campaign with
+      the starter alone; a test run reached the first gym at a solo Lv14 and lost, and early
+      gyms already field 3 Pokémon. No level knob fixes being outnumbered 3-to-1.
+  - [ ] This is the decision to make before any easy-mode level tuning. Options, cheapest first:
+        **(a)** an opt-in "auto also catches" setting that picks a catch target by the same kind
+        of deterministic policy `chooseAutoNode` uses — it breaks the "never spend a decision"
+        rule on purpose, and is the only option that makes unattended runs actually viable;
+        **(b)** front-load catch nodes into early layers so the team is built in one short burst
+        of input and the rest of the map is uninterrupted (already a Phase 3 item);
+        **(c)** the easy-mode level cap (+2), which helps the starter survive but does not solve
+        the numbers.
+  - [ ] Note (a) and (b) compose: front-loading decides WHEN you are asked, (a) decides whether
+        you are asked at all.
+
+
 ### Bigger features
 
 - [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream
@@ -600,6 +809,51 @@ surfacing information that's already in the data, **without changing how battles
       It was **9 sites, not the 5 an earlier truncated grep suggested**: the definition in
       `js/data.js` plus 8 call sites in `js/game.js`. A full scan of `js/`, `css/` and
       `index.html` for the Cyrillic and Greek blocks now reports zero homoglyphs anywhere.
+
+- [ ] **The enemy AI double-switches after a KO. Diagnosed — two causes, compounding.**
+      Reported from play, and confirmed in code. When the enemy's active faints, the replacement
+      at `js/game.js:3118-3124` is a blind `eTeam.findIndex(p => p.currentHp > 0)` — **first
+      alive, no scoring at all** — even though `chooseEnemyAction` (`js/game.js:3042`) has a full
+      candidate-scoring switch brain right beside it. Then, separately, that replacement
+      **never sets `enemySwitchedLast`** (it's only assigned in `io.enemyAction`,
+      `js/game.js:3095-3099`). So the next round runs `chooseEnemyAction` with
+      `switchedLast === false`, the `aboutToDie && !switchedLast` guard at `js/game.js:3050`
+      — which exists precisely to stop back-to-back switches — doesn't fire, the freshly sent
+      first-alive mon is indeed about to die, and it switches again. Not a bluff: a bad pick
+      followed by a guard that was bypassed.
+  - [x] **Decided: fix the flag only, leave the replacement pick dumb.** Set
+        `enemySwitchedLast = true` after a forced replacement and stop there. The other half
+        considered — scoring the replacement with `chooseEnemyAction`'s own
+        `(survives ? 1000 : 0) + outgoing - incoming` — was **rejected**: the opponent is allowed
+        to misplay, and making it pick better is a difficulty increase nobody asked for while
+        auto-play is still unproven. After the fix the enemy still sends in a possibly-bad
+        first-alive pick and may still stand in and die. It just won't burn a turn switching
+        straight back out.
+  - [ ] This is a one-turn suppression, not a switching nerf: the `aboutToDie && !switchedLast`
+        guard (`js/game.js:3050`) already gives every voluntary switch the same one-turn
+        cooldown, and `io.enemyAction` (`js/game.js:3095`) already sets the flag for those. The
+        forced-replacement path is the only one that skips it.
+  - [ ] ⚠ Still a slight difficulty increase, since the double-switch currently donates the
+        enemy a wasted turn. Small, but it should land alongside or after easy-mode work rather
+        than before it.
+  - [ ] **Separate, and on the player's side:** auto-mode's own KO replacement is the same blind
+        first-alive pick (`js/game.js:3127`), and `aiPlayerAction` (`js/game.js:3019`) never
+        switches at all except on total type immunity. Improving those helps the player and does
+        not touch opponent difficulty — track it with the Phase 5 auto-AI item, not here.
+  - [ ] ⚠ **Precondition on that upgrade: the hole is in the forced-replacement paths, not in
+        the switching brain.** Porting `chooseEnemyAction`'s logic to the player side as-is would
+        reproduce this exact double-switch on the player's own team. `enemySwitchedLast` is
+        declared at `js/game.js:3085` and set in exactly one place, `io.enemyAction`
+        (`js/game.js:3097`); **there is no `playerSwitchedLast` at all**, because
+        `aiPlayerAction` has no switching logic that would read one. So the player upgrade needs
+        the flag *and* its discipline added together: declared beside `enemySwitchedLast`, set in
+        `io.playerAction`, and set after the forced replacement at `js/game.js:3127` — the same
+        line the enemy fix adds at `js/game.js:3118-3124`.
+  - [ ] **Ship the two as a pair.** The enemy flag fix makes the game slightly harder and the
+        player-AI upgrade makes it easier. Landing either alone moves difficulty in one direction
+        right when auto-play is being judged on whether it can clear a run at all, which would
+        poison exactly the measurement the auto work needs.
+
 
 ## Disclaimer
 
