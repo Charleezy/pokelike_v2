@@ -738,6 +738,53 @@ function chooseAutoNode(nodes) {
   })[0];
 }
 
+const AUTO_STEP_DELAY_MS = 450;
+let _autoStepPending = false;
+
+// Arm exactly ONE driver step. showMapScreen is the hook because every node
+// completion funnels through it -- including startMap and the deadlock retreat,
+// both of which are legitimate "we are on the map now" moments. The pending flag
+// is what keeps two scheduled steps from stacking.
+function armAutoStep() {
+  if (_autoStepPending) return;
+  if (!getSettings().campaignAuto || state.isEndlessMode) return;
+  _autoStepPending = true;
+  const myGen = runGeneration;
+  setTimeout(() => { _autoStepPending = false; autoStep(myGen); }, AUTO_STEP_DELAY_MS);
+}
+
+// Name what is blocking, so a stop never looks like a stall.
+function autoStopReason(open) {
+  if (!open || !open.length) return 'no node to take';
+  const label = {
+    catch: 'a Catch', item: 'an Item', mega: 'a Mega', move_tutor: 'a Move Tutor',
+    trade: 'a Trade', shiny: 'a Shiny', legendary: 'a Legendary',
+  };
+  const names = [...new Set(open.map(n => label[autoResolvedType(n)] || autoResolvedType(n)))];
+  return names.join(' / ') + ' node needs you';
+}
+
+function autoStep(myGen) {
+  if (myGen !== runGeneration) return;                                 // a new run is driving
+  if (!getSettings().campaignAuto) { clearAutoStatus(); return; }      // toggled off while waiting
+  if (state.isEndlessMode) return;                                     // the Tower has its own driver
+  if (document.querySelector('.screen.active')?.id !== 'map-screen') return;
+  if (_nodeClickBusy) return;
+  if (!state.map) return;
+
+  const open = getAccessibleNodes(state.map).filter(n => !n.visited);
+  const pick = chooseAutoNode(open);
+  if (!pick) {
+    // Stop, and do NOT reschedule: a blocked map waits for the next
+    // showMapScreen, which is exactly when the player has dealt with it.
+    // The toggle stays ON so auto resumes by itself.
+    setAutoStatus('paused', autoStopReason(open));
+    return;
+  }
+  setAutoStatus('running', null);
+  onNodeClick(pick);
+}
+
 function showMapScreen() {
   if (typeof renderAutoToggles === 'function') renderAutoToggles();
   // In endless mode, delegate to the endless map renderer (which uses the correct click handler)
@@ -785,6 +832,7 @@ function showMapScreen() {
   if (!localStorage.getItem('poke_tutorial_seen')) {
     showTutorialOverlay();
   }
+  armAutoStep();
 }
 
 function showTutorialOverlay() {

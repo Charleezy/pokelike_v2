@@ -3757,6 +3757,10 @@ function toggleCampaignAuto() {
   s.campaignAuto = !s.campaignAuto;
   saveSettings(s);
   renderAutoToggles();
+  // Flipping it ON while already standing on the map should start it now,
+  // rather than waiting for the next showMapScreen.
+  if (s.campaignAuto) { if (typeof armAutoStep === 'function') armAutoStep(); }
+  else clearAutoStatus();
 }
 
 function awaitPlayerAction(pTeam, pIdx, enemyActive, switchedLast = false) {
