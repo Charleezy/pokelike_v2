@@ -250,9 +250,18 @@ Cases that must produce an honest reason:
 
 **User's decision: auto retries areas, but stops when the run itself ends.**
 
-- **Area wipe with retry-on-wipe enabled** — auto advances it. `showLevelRetryScreen`
-  (`js/game.js:3471`) binds `#btn-retry` to `retryCurrentMap` (`js/game.js:3498`); auto clicks it.
-  The run continues, so this is not an ending.
+- **Area wipe with retry-on-wipe enabled** — auto advances it, **but at most 3 times in a row.**
+  `showLevelRetryScreen` (`js/game.js:3474`) binds `#btn-retry` to `retryCurrentMap`
+  (`js/game.js:3452`); auto clicks it. The run continues, so this is not an ending.
+  `retryCurrentMap` restores the team and items from `state.mapStartSnapshot` (taken at
+  `startMap`, `js/game.js:670`), reseeds the rng for a **fresh layout**, and re-heals — so a retry
+  can never hard-loop on one unwinnable fight the way a per-battle retry would. What it *can* do
+  is burn hours re-attempting a floor the team cannot clear.
+  So: **when `state.mapRetries` (`js/game.js:677`, already maintained) reaches 3, auto stops**
+  with a reason naming the floor and the attempt count, and hands the decision back. The player
+  clicking Retry themselves resets nothing — auto resumes and the counter keeps climbing, so a
+  deliberate fourth attempt still plays out automatically. The count resets on reaching a new
+  map, because `startMap` zeroes it.
 - **True game over** — auto stops. `doGameOver` (`js/game.js:3438`) needs no click: it clears the
   save and calls `initGame()`, landing on the title screen. Nothing more is needed to make auto
   stop there, because the driver only ever arms from `showMapScreen()` and the title screen isn't

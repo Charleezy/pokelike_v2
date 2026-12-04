@@ -273,6 +273,14 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       (`js/game.js:3364`) restores `mapStartSnapshot`, resets `eliteIndex` to 0, **reseeds the
       rng and regenerates the whole map layout**, then restarts the floor from node 1. Losing one
       battle throws away the entire floor's progress.
+  - [ ] ⚠ **Open concern: a per-battle retry can be genuinely unwinnable, and the floor retry
+        cannot.** Raised in design discussion. Walk into a fight with one injured Pokémon left
+        and retrying *that fight* restores nothing — same team, same enemy, lost again, forever.
+        The floor retry has no such failure mode precisely because it is coarser:
+        `retryCurrentMap` restores team and items from `mapStartSnapshot` and reseeds for a new
+        layout, so every attempt starts from a genuinely recoverable position. If the per-battle
+        version is built it needs a bail-out — N attempts, then fall through to the floor retry —
+        and it is worth asking first whether the floor retry already covers the need.
       What a per-battle retry needs:
   - [ ] A pre-battle snapshot — same `JSON.parse(JSON.stringify(...))` shape as
         `mapStartSnapshot` (`js/game.js:669-673`: `team`, `items`, `maxTeamSize`), taken on entry

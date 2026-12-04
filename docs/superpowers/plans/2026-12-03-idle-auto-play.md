@@ -346,9 +346,21 @@ git add js/game.js && git commit -m "feat: auto map driver with stop-and-resume"
 **Interfaces:**
 - Consumes: `setAutoStatus` (Task 3), `getSettings().campaignAuto` (Task 1).
 
-- [ ] **Step 1: Auto-retry an area wipe**
+- [ ] **Step 1: Auto-retry an area wipe, capped at 3**
 
-In `showLevelRetryScreen` (`js/game.js:3474`), fire the existing `#btn-retry` → `retryCurrentMap` binding (`js/game.js:3498`) automatically when auto is on. The run continues, so this is not an ending.
+In `showLevelRetryScreen` (`js/game.js:3474`), fire the existing `#btn-retry` → `retryCurrentMap`
+binding automatically when auto is on **and `(state.mapRetries || 0) < 3`**. The run continues, so
+this is not an ending.
+
+At 3, stop instead: `setAutoStatus('paused', <floor and attempt count>)` and leave the button for
+the player. A retry the player clicks themselves is not blocked — auto simply resumes afterwards
+and the counter keeps climbing, so a deliberate fourth attempt still plays out automatically.
+`state.mapRetries` is already maintained (`js/game.js:3468`) and already survives `startMap`'s
+reset; `startMap` zeroes it on reaching a new map, which is the wanted reset point.
+
+A retry cannot hard-loop — `retryCurrentMap` restores team and items from `mapStartSnapshot` and
+reseeds for a fresh layout — so the cap exists to stop auto wasting hours on a floor it can't
+clear, not to prevent a deadlock.
 
 - [ ] **Step 2: Stop at a true game over**
 
@@ -364,10 +376,21 @@ Leave `campaignAuto` **on** through all three, so a run started afterwards picks
 
 Each observed in the browser: an area wipe under retry-on-wipe retries itself and play continues; a game over and a Champion win both stop with the indicator explaining why; neither starts a new run.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Verify the retry cap**
+
+Force three consecutive wipes on one floor (easiest: a Gen 1 run with a deliberately weak team).
+Expected: attempts 1–3 retry unattended; the 4th stops with the indicator naming the floor and
+the attempt count. Then click Retry by hand and confirm auto picks straight back up.
+
+```js
+(() => { const ok = (state.mapRetries || 0) >= 3 && document.querySelector('.screen.active')?.id === 'gameover-screen';
+  console.log(ok ? 'PASS' : 'FAIL', 'mapRetries=' + state.mapRetries); return ok; })()
+```
+
+- [ ] **Step 6: Commit**
 
 ```bash
-git add js/game.js && git commit -m "feat: auto retries areas but stops when a run ends"
+git add js/game.js && git commit -m "feat: auto retries areas (capped at 3) but stops when a run ends"
 ```
 
 ---
