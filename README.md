@@ -156,6 +156,11 @@ Plan: `docs/superpowers/plans/2026-12-03-idle-auto-play.md`.
 - [ ] Still open from this phase: front-loading interactive nodes into early layers, and the
       dedicated idle speed. Both deliberately out of scope — see below.
 
+- [x] **Battle Tower is excluded on both sides.** `shouldAutoBattle()` picks `endlessAuto` in
+      the Tower and `campaignAuto` in the campaign, so a campaign toggle cannot take over a Tower
+      run set to Manual — `runBattleScreen`'s interactive branch is shared between the two, and
+      reading `campaignAuto` there unconditionally would have silently hijacked it.
+
 ⚠ **Known limitation:** a run left idling in a tab will hit `showTabTakeoverNotice`
 (`js/game.js:46`) if a second tab writes, which hard-blocks with only a reload button.
 
@@ -286,6 +291,11 @@ The auto-battle machinery already existed; it just wasn't reachable from campaig
         either way.
   - [x] New table — **wild 1**, trainer 2, rival 3, gym leader 3, Elite 3; legendary and alpha
         mini-boss still 0.
+  - [x] **Battle Tower wild fights stay at 0** (`wildBaseGain()`, `js/game.js`). `doBattleNode` is
+        not campaign-only — `onEndlessNodeClick` delegates Tower battle nodes to `onNodeClick` —
+        and the Tower passes `Infinity` as its level cap, so the +1 there would have been
+        unbounded against a mode with its own fixed level pacing. The cap is the whole safety
+        argument for this change, so where there is no cap there is no +1.
   - [ ] **Open: should alpha mini-bosses and legendaries stay at 0?** Both still pass
         `baseGainOverride = 0` (`js/game.js:2242`, `js/game.js:2753`). The argument for leaving
         them is that each already pays out its own reward — a held item, or the legendary itself.

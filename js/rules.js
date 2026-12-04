@@ -111,12 +111,12 @@ const POKELIKE_RULES = {
       "Type immunities (×0) are real: an immune move deals no damage ('No effect!'; the move buttons " +
       "show a ×0 tag). The AI picks its strongest move that affects the target; a Pokémon with NO move " +
       "that affects the target resorts to typeless Struggle (50 power) so auto battles can't deadlock.",
-    auto: "An Auto button lets the AI play your turns for the current battle. A separate campaign Auto-Play toggle (map header, or Settings) keeps it on for every battle AND walks the map for you, stopping whenever a node or prompt needs a human choice — catch, item, trade, move tutor, shiny, legendary, a perk draft or an evolution branch with no pre-set plan. It retries a lost floor up to 3 times, then hands back. It never spends items and never starts a new run.",
+    auto: "An Auto button lets the AI play your turns for the current battle. A separate campaign Auto-Play toggle (map header, or Settings) keeps it on for every battle AND walks the map for you, stopping whenever a node or prompt needs a human choice — catch, item, trade, move tutor, shiny, legendary, a perk draft or an evolution branch with no pre-set plan. It retries a lost floor up to 3 times, then hands back. It never spends items and never starts a new run. It does not apply to the Battle Tower, which keeps its own Manual/Auto setting.",
     xp_rewards: { wild: 1, trainer: 2, rival: 3, gym: 3, elite: 3 },
     xp_note:
       "The WHOLE team shares XP; fainted members earn one level less (min +1), so nobody falls behind " +
       "but staying alive pays. A dynamic per-map level cap prevents over-leveling so bosses stay a threat. " +
-      "Wild battles give +1 level, trainer fights +2, the rival +3 and gym/Elite bosses +3; a Pokémon clearly below the enemies it beats gains extra catch-up XP on top of any of those. Legendary and alpha mini-boss fights give no levels at all — they hand out the Pokémon itself or a held item instead. The level cap is the map's strongest boss level.",
+      "In the campaign, wild battles give +1 level, trainer fights +2, the rival +3 and gym/Elite bosses +3; a Pokémon clearly below the enemies it beats gains extra catch-up XP on top of any of those. Legendary and alpha mini-boss fights give no levels at all — they hand out the Pokémon itself or a held item instead. The level cap is the map's strongest boss level.",
     level_cap_note:
       "The cap equals the highest level on this map's gym leader team (on the Elite Four map, the highest " +
       "across all their teams). A Pokémon at or above the cap gains NOTHING from further battles — it is " +

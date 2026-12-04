@@ -3752,15 +3752,19 @@ function renderAutoToggles() {
   });
 }
 
+// Shared by the header buttons and the Settings checkbox, so both actually
+// start and stop the driver instead of only repainting the control.
+function applyCampaignAutoChange(on) {
+  renderAutoToggles();
+  if (on) { if (typeof armAutoStep === 'function') armAutoStep(); }
+  else clearAutoStatus();
+}
+
 function toggleCampaignAuto() {
   const s = getSettings();
   s.campaignAuto = !s.campaignAuto;
   saveSettings(s);
-  renderAutoToggles();
-  // Flipping it ON while already standing on the map should start it now,
-  // rather than waiting for the next showMapScreen.
-  if (s.campaignAuto) { if (typeof armAutoStep === 'function') armAutoStep(); }
-  else clearAutoStatus();
+  applyCampaignAutoChange(s.campaignAuto);
 }
 
 function awaitPlayerAction(pTeam, pIdx, enemyActive, switchedLast = false) {
@@ -3795,8 +3799,10 @@ function awaitPlayerAction(pTeam, pIdx, enemyActive, switchedLast = false) {
       if (idx === null) return; // cancelled — leave the command bar up
       cleanup(); resolve({ type: 'switch', idx });
     };
-    // Pressing Auto mid-battle is not a post-switch turn, so no cooldown applies.
-    document.getElementById('btn-battle-auto').onclick = () => { _battleAuto = true; cleanup(); resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive, false)); };
+    // Pass the REAL flag: if the player switched manually last turn, handing over
+    // to the AI must still respect the one-turn cooldown, or it switches again
+    // immediately -- the same double-switch, on the player's own team.
+    document.getElementById('btn-battle-auto').onclick = () => { _battleAuto = true; cleanup(); resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive, switchedLast)); };
   });
 }
 
@@ -4901,7 +4907,8 @@ function openSettingsModal() {
         s2[cb.dataset.key] = cb.checked;
         saveSettings(s2);
         applyDarkMode();
-        renderAutoToggles();
+        if (cb.dataset.key === 'campaignAuto') applyCampaignAutoChange(s2.campaignAuto);
+        else renderAutoToggles();
         render();
       };
     });
