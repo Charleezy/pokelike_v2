@@ -1088,7 +1088,7 @@ async function doBattleNode(node) {
   if (titleEl) titleEl.textContent = `Wild ${enemy.name} appeared!`;
   if (subEl) subEl.textContent = `Level ${enemy.level}`;
   const won = await new Promise(resolve => {
-    runBattleScreen([enemy], false, () => resolve(true), () => resolve(false), null, [], 0);
+    runBattleScreen([enemy], false, () => resolve(true), () => resolve(false), null, [], 1);
   });
   if (!won) { showGameOver(); return; }
   if (state.isEndlessMode) await applyEndlessBugTrait();
@@ -3287,9 +3287,12 @@ function runBattleScreen(enemyTeam, isBoss, onWin, onLose, enemyName = null, ene
       const effectiveParticipants = forceAllParticipants
         ? new Set(state.team.map((_, i) => i))
         : playerParticipants;
-      // Override 0 = the fight yields NO experience at all (wild Pokémon,
-      // legendaries, alphas) — not even catch-up or Lucky Egg crumbs. XP
-      // comes from trainers, rivals and leaders only.
+      // Override 0 = the fight yields NO experience at all (legendaries and
+      // alpha mini-bosses) — not even catch-up or Lucky Egg crumbs. Both hand
+      // out their own reward instead: the legendary itself, or a held item.
+      // Wild battles pass 1, so they DO earn catch-up and Lucky Egg on top of
+      // that base — the per-map level cap (getLevelCapForMap) is what keeps it
+      // from running away.
       const levelUps = baseGainOverride === 0 ? []
         : applyLevelGain(state.team, state.nuzlockeMode ? [] : state.items, effectiveParticipants, maxEnemyLevel, state.nuzlockeMode, baseGainOverride, state.isEndlessMode ? Infinity : getLevelCapForMap());
       const skipAll = autoSkip || manuallySkipped || _battleAuto;
