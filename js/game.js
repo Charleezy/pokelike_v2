@@ -682,6 +682,62 @@ function startMap(mapIndex) {
   showMapScreen();
 }
 
+// Resolved node types auto may ENTER on its own. Everything else is a stop:
+// catch, item, mega, move_tutor, trade, shiny and legendary all end in a choice
+// a human has to make (legendary runs into showSwapScreen; mega routes through
+// doItemNode). 'question' is enterable but ranked last -- it only resolves to a
+// concrete type inside onNodeClick, so it may turn out to be a stop; that is
+// safe because auto stops at the resulting screen rather than guessing.
+const AUTO_ENTERABLE_TYPES = new Set(['battle', 'trainer', 'boss', 'pokecenter', 'silver', 'event', 'question']);
+
+// A '?' resolved before a reload is already known -- prefer that over node.type.
+function autoResolvedType(node) {
+  const saved = state.savedQuestionResolve;
+  if (saved && saved.nodeId === node.id && saved.type) return saved.type;
+  return node.type;
+}
+
+function autoCanEnter(node) {
+  return AUTO_ENTERABLE_TYPES.has(autoResolvedType(node));
+}
+
+// Does the team want a Pokemon Center? Any fainted member, or the team averaging
+// under 60% health.
+function autoNeedsHealing() {
+  const team = state.team || [];
+  if (!team.length) return false;
+  if (team.some(p => p.currentHp <= 0)) return true;
+  const frac = team.reduce((a, p) => a + (p.currentHp / Math.max(1, p.maxHp)), 0) / team.length;
+  return frac < 0.6;
+}
+
+// Pick the next node for the auto driver. Deterministic and consumes NO rng():
+// a driver that burned entropy would make an auto run and a hand-played run from
+// the same seed diverge for the wrong reason. Ties break on lowest node id.
+// Returns null when nothing is enterable, which is the driver's signal to stop.
+// Note auto NEVER stops over HP -- when the team is hurt and no Center is
+// reachable it keeps fighting, bosses included. Centers are rare (weight 0 in
+// NODE_WEIGHTS; only the forced ones appear), so an HP-based stop would fire
+// constantly and destroy the idle time this exists to buy.
+const AUTO_TYPE_RANK = { trainer: 0, battle: 1, event: 2, question: 3, boss: 4 };
+
+function chooseAutoNode(nodes) {
+  const open = (nodes || []).filter(n => n && !n.visited && autoCanEnter(n));
+  if (!open.length) return null;
+  if (autoNeedsHealing()) {
+    const centers = open.filter(n => autoResolvedType(n) === 'pokecenter');
+    if (centers.length) return centers.sort((a, b) => String(a.id) > String(b.id) ? 1 : -1)[0];
+  }
+  const ranked = open.filter(n => autoResolvedType(n) !== 'pokecenter' || autoNeedsHealing());
+  const pool = ranked.length ? ranked : open;
+  return pool.slice().sort((a, b) => {
+    const ra = AUTO_TYPE_RANK[autoResolvedType(a)] ?? 9;
+    const rb = AUTO_TYPE_RANK[autoResolvedType(b)] ?? 9;
+    if (ra !== rb) return ra - rb;
+    return String(a.id) > String(b.id) ? 1 : -1;
+  })[0];
+}
+
 function showMapScreen() {
   if (typeof renderAutoToggles === 'function') renderAutoToggles();
   // In endless mode, delegate to the endless map renderer (which uses the correct click handler)
