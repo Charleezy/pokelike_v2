@@ -3120,6 +3120,12 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
         const n = eTeam.findIndex(p => p.currentHp > 0);
         if (n >= 0) {
           ctx.eIdx = n;
+          // A forced replacement IS a switch: without this, chooseEnemyAction
+          // runs next round with switchedLast still false, the
+          // `aboutToDie && !switchedLast` cooldown is skipped on exactly the
+          // turn it was written for, and the mon just sent out immediately
+          // switches straight back out again.
+          enemySwitchedLast = true;
           await animateInteractiveEvents([{ type: 'send_out', side: 'enemy', idx: n, name: eTeam[n].name }], pTeam, eTeam, hpTrack);
         }
       }
