@@ -4703,3 +4703,24 @@ body.dark-mode .region-card { filter: brightness(0.93); }
 @media (prefers-reduced-motion: reduce) {
   .gba-dialog-next { animation: none; }
 }
+
+/* Campaign auto-play toggle (map header + map actions). */
+.btn-campaign-auto {
+  font-family: inherit;
+  font-size: 9px;
+  letter-spacing: 1px;
+  padding: 5px 8px;
+  border: 2px solid #4a4a6a;
+  border-radius: 4px;
+  background: #2a2a3e;
+  color: #8a8aa0;
+  cursor: pointer;
+  line-height: 1;
+}
+.btn-campaign-auto.on {
+  border-color: #6fd36f;
+  background: #1d3a1d;
+  color: #9af09a;
+}
+body.dark-mode .btn-campaign-auto { background: #1b1b28; border-color: #3a3a52; }
+body.dark-mode .btn-campaign-auto.on { background: #16301a; border-color: #5cba5c; color: #8ee08e; }

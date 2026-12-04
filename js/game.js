@@ -683,6 +683,7 @@ function startMap(mapIndex) {
 }
 
 function showMapScreen() {
+  if (typeof renderAutoToggles === 'function') renderAutoToggles();
   // In endless mode, delegate to the endless map renderer (which uses the correct click handler)
   if (state.isEndlessMode) { saveRun(); showEndlessMapScreen(); return; }
 
