@@ -735,6 +735,19 @@ surfacing information that's already in the data, **without changing how battles
         first-alive pick (`js/game.js:3127`), and `aiPlayerAction` (`js/game.js:3019`) never
         switches at all except on total type immunity. Improving those helps the player and does
         not touch opponent difficulty — track it with the Phase 5 auto-AI item, not here.
+  - [ ] ⚠ **Precondition on that upgrade: the hole is in the forced-replacement paths, not in
+        the switching brain.** Porting `chooseEnemyAction`'s logic to the player side as-is would
+        reproduce this exact double-switch on the player's own team. `enemySwitchedLast` is
+        declared at `js/game.js:3085` and set in exactly one place, `io.enemyAction`
+        (`js/game.js:3097`); **there is no `playerSwitchedLast` at all**, because
+        `aiPlayerAction` has no switching logic that would read one. So the player upgrade needs
+        the flag *and* its discipline added together: declared beside `enemySwitchedLast`, set in
+        `io.playerAction`, and set after the forced replacement at `js/game.js:3127` — the same
+        line the enemy fix adds at `js/game.js:3118-3124`.
+  - [ ] **Ship the two as a pair.** The enemy flag fix makes the game slightly harder and the
+        player-AI upgrade makes it easier. Landing either alone moves difficulty in one direction
+        right when auto-play is being judged on whether it can clear a run at all, which would
+        poison exactly the measurement the auto work needs.
 
 
 ## Disclaimer
