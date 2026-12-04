@@ -1342,6 +1342,8 @@ function showElitePrepScreen({ title, subtitle, nextBoss }) {
       resolve();
     };
     btn.addEventListener('click', onContinue);
+    // Under auto-play the prep screen is not a decision either.
+    if (getSettings().campaignAuto) onContinue();
   });
 }
 
@@ -3266,7 +3268,11 @@ function runBattleScreen(enemyTeam, isBoss, onWin, onLose, enemyName = null, ene
       continueEl.textContent = 'Continue';
       continueEl.disabled = false;
       battleSpeedMultiplier = 1;
-      _battleAuto = false;
+      // Campaign auto-play: this runs on EVERY battle entry, which is what makes
+      // the toggle apply to a battle started before it was flipped on. The
+      // in-battle ▶ Auto button still sets _battleAuto directly and stays a
+      // one-off for the current fight — it must not write the setting.
+      _battleAuto = !!getSettings().campaignAuto;
       const res = await runInteractiveBattle(pTeamCopy, eTeamInit, enemyItems, {
         isBoss, enemyName,
         traitsConfig: state.isEndlessMode ? traitsConfig : null,
@@ -3458,6 +3464,9 @@ function showBadgeScreen(leader) {
   };
   nextBtn.onclick = advance;
   document.addEventListener('keydown', onKey);
+  // Under auto-play the badge screen is not a decision -- advance it. The perk
+  // draft that advance() awaits IS a decision and is deliberately left to stop.
+  if (getSettings().campaignAuto) advance();
 }
 
 async function showGameOver() {
