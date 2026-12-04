@@ -589,6 +589,42 @@ surfacing information that's already in the data, **without changing how battles
         unavoidable for any version of this feature. (a) would do the same for these two.
 
 
+- [ ] **Investigate crit chance per generation.** Today it is a single flat number with no gen
+      awareness at all: `critChance = 0.0625` (`js/battle.js:84`), ×1.5 damage
+      (`js/battle.js:87`), raised to `0.20` by a Scope Lens (`js/battle.js:85`; Razor Claw is
+      mentioned in the comment at `js/battle.js:83` but only `scope_lens` is actually checked —
+      worth confirming whether that is a bug or a stale comment).
+  - [ ] Establish what the real games actually did per gen, and **verify it rather than trusting
+        recall** — the shape to check is that Gen 1 derived crit rate from base Speed rather than
+        using a flat rate, that Gen 2 moved to a stage-based system around 1/16, and that later
+        gens kept a fixed base that was lowered again in Gen 7. Numbers unconfirmed; that is the
+        investigation.
+  - [ ] There is already precedent for per-gen mechanics to hang off: `applyEraStats()` /
+        `getStatsEra()` give each run's gen its own stat era, while the type chart deliberately
+        stays modern 18-type. A per-gen crit table would follow the stats precedent, not the
+        type-chart one.
+  - [ ] Related, same investigation: `js/rules.js:275` documents that **crits do not ignore stat
+        stages** here, which differs from the real games. Decide whether that is intentional
+        divergence or another thing to align.
+  - [ ] Note any change here alters battle outcomes, so it affects the auto-play difficulty read.
+        Worth holding until auto-play's baseline is measured.
+- [ ] **Make "Critical hit!" and "Super effective!" linger longer.** They currently flash past.
+  - [ ] The duration is **in CSS, not JS** — `spawnHitBanners` (`js/ui.js:3438`) is deliberately
+        fire-and-forget so the banner plays simultaneously with the HP tween. The timings are
+        `.hit-banner { animation: hit-banner-pop 1.45s ... }` (`css/style.css:4527`) and
+        `.hit-banner::after { animation: hit-banner-shine 1.45s ... }` (`css/style.css:4539`).
+        **Both must change together** or the shine desyncs from the banner it sits on.
+  - [ ] For reference, `.dmg-number` already runs 2s (`css/style.css:3954`), so the banners are
+        currently the shorter of the two; matching or exceeding it is a reasonable target.
+  - [ ] Separately, the text line `showBattleHitMessage` (`js/ui.js:3534`) auto-hides after
+        `Math.max(400, 1500 / battleSpeedMultiplier)` — that one *is* in JS and scales with speed.
+  - [ ] ⚠ **This is a no-op under auto-play as it stands.** `spawnHitBanners` returns early when
+        `battleSpeedMultiplier > 2` (`js/ui.js:3439`), and auto battles run at `SKIP_SPEED = 3`
+        — so the banners never render at all in exactly the mode where you are only watching.
+        Making them linger is pointless until that threshold or the idle speed is addressed,
+        which is the deferred "dedicated idle speed" item in Phase 3.
+
+
 ### Bigger features
 
 - [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream

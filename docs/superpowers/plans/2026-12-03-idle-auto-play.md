@@ -50,6 +50,101 @@ Five conditions the spec implies that no task's happy path exercises, most likel
 
 ---
 
+### Task 0: Switch discipline, both sides, and the player-side AI
+
+Lands first, and as **one task**: the enemy half is a slight difficulty increase and the player
+half a decrease, so splitting them would skew the difficulty read that checkpoint A exists to
+produce. The player upgrade is also unsafe without the flag work — ported as-is it would
+reproduce the double-switch on the player's own team.
+
+**Files:**
+- Modify: `js/game.js:3019` (`aiPlayerAction`), `js/game.js:3042` (`chooseEnemyAction`),
+  `js/game.js:3085` (flag declarations), `js/game.js:3096-3097` (`io.enemyAction`),
+  `js/game.js:3089-3094` (`io.playerAction`), `js/game.js:3118-3124` (enemy forced replacement),
+  `js/game.js:3127` (player forced replacement)
+- Modify: `js/ui.js:3717` (`awaitPlayerAction`), `js/ui.js:3749` (the ▶ Auto button)
+
+**Interfaces:**
+- Produces: `bestSwitchTarget(team, idx, opponentActive)` → `{ idx, survives }` or `null` — the
+  candidate scoring extracted from `chooseEnemyAction`, scored
+  `(survives ? 1000 : 0) + outgoing - incoming`. Consumes no `rng()`.
+- Changed signatures:
+  - `aiPlayerAction(active, team, idx, enemy, switchedLast = false)`
+  - `awaitPlayerAction(pTeam, pIdx, enemyActive, switchedLast = false)`
+
+- [ ] **Step 1: Fix the enemy's forced replacement**
+
+At the enemy replacement (`js/game.js:3118-3124`), set `enemySwitchedLast = true` after assigning
+`ctx.eIdx`. This is the whole double-switch bug: the flag is declared at `js/game.js:3085` and set
+in exactly one place, `io.enemyAction` (`js/game.js:3097`), so the forced path skips the
+`aboutToDie && !switchedLast` cooldown at `js/game.js:3050`.
+
+**Leave the replacement pick itself as the blind first-alive `findIndex`.** Scoring it was
+considered and rejected — the opponent is allowed to misplay, and making it pick better is an
+unasked-for difficulty increase.
+
+- [ ] **Step 2: Verify the double-switch is gone**
+
+Fight until an enemy Pokémon faints. Expected: the replacement is sent out and then **acts** — it
+attacks, or stays in and dies. It does not switch again on the following turn without you having
+done anything. Confirm the enemy still switches normally in other situations (a voluntary
+about-to-die bail mid-fight), so this is a one-turn cooldown and not a switching nerf.
+
+- [ ] **Step 3: Extract `bestSwitchTarget`**
+
+Pull the candidate loop out of `chooseEnemyAction` (`js/game.js:3050-3062`) into
+`bestSwitchTarget(team, idx, opponentActive)`, returning the best candidate and whether it
+survives, or `null`. `chooseEnemyAction` keeps its own `rng() < 0.85` roll and its behaviour must
+not change — this step is a pure refactor.
+
+- [ ] **Step 4: Give the player side the same brain, minus the roll**
+
+Extend `aiPlayerAction` (`js/game.js:3019`): keep the existing immunity switch, then add the
+about-to-die bail using `bestSwitchTarget`, gated on `!switchedLast`.
+
+**The player side switches deterministically — no `rng() < 0.85` roll.** Two reasons: the roll
+exists to make the *opponent* imperfect, which is not wanted for the side that has to clear a run
+unattended; and it keeps the player's auto path from consuming extra `rng()`.
+
+- [ ] **Step 5: Plumb `switchedLast` through to the player side**
+
+`playerSwitchedLast` is declared beside `enemySwitchedLast` (`js/game.js:3085`), set in
+`io.playerAction` (`js/game.js:3089-3094`) from the returned action's type, **and set `true` after
+the player's forced replacement** (`js/game.js:3127`) — the mirror of Step 1.
+
+It reaches `aiPlayerAction` through `awaitPlayerAction`, which lives in `js/ui.js:3717` and cannot
+see game.js's closure: add the parameter to both and pass it at `js/game.js:3091`. At the ▶ Auto
+button (`js/ui.js:3749`) pass `false` — a manual Auto press is not a post-switch turn.
+
+- [ ] **Step 6: Verify the player side switches, and only once**
+
+```js
+(() => { const mk = (n, hp, lv) => ({ name:n, currentHp:hp, maxHp:hp, level:lv, types:['Normal'],
+    baseStats:{hp:50,attack:50,defense:50,spAttack:50,spDefense:50,speed:50}, statBuffs:{}, moves:undefined });
+  const team = [mk('Weak', 1, 5), mk('Tank', 99, 50)];
+  const enemy = mk('Foe', 99, 50);
+  const a = aiPlayerAction(team[0], team, 0, enemy, false);
+  const b = aiPlayerAction(team[0], team, 0, enemy, true);
+  const ok = a.type === 'switch' && b.type === 'attack';
+  console.log(ok ? 'PASS' : 'FAIL', a.type, b.type); return ok; })()
+```
+Expected `PASS`: it bails when about to die, and does **not** when it just switched. Then play an
+auto battle and confirm your own team switches sensibly and never twice in a row.
+
+- [ ] **Step 7: Confirm the difficulty move is roughly neutral**
+
+Play several auto battles. The enemy no longer donates a wasted turn; your side now switches off
+a doomed Pokémon. Note which way it feels — this is the baseline checkpoint A will be read
+against.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add js/game.js js/ui.js && git commit -m "fix: switch cooldown on forced replacements; teach the player AI to switch"
+```
+
+---
+
 ### Task 1: The setting and its toggle
 
 **Files:**
