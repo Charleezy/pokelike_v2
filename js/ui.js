@@ -164,7 +164,11 @@ function vacuumScore(baseStats) {
 function renderVacuumScore(pokemon) {
   const s = vacuumScore(pokemon?.baseStats);
   if (!s) return '';
-  const tip = `Atk ${s.atk} · Bulk ${s.bulk} · Spe ${s.speed} (x${s.weight})`;
+  // Lead with what the number *is*. The breakdown underneath was the whole
+  // tooltip before, which told you how the score was assembled without ever
+  // saying what it measured.
+  const tip = `Overall power, from this Pokémon's attack, toughness and speed.\n`
+            + `Atk ${s.atk} · Bulk ${s.bulk} · Spe ${s.speed} (x${s.weight})`;
   return `<div class="poke-score" data-tooltip="${tip}">
     <span class="poke-score-label">Vacuum</span>
     <span class="poke-score-val">${s.total}</span>

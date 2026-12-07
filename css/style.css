@@ -140,6 +140,16 @@ h1, h2, .pixel-font {
 
 /* Continue buttons as GBA save-slot bars */
 .gba-continue-slots { display: flex; flex-direction: column; gap: 6px; }
+/* Attempts vs wins, under the save slots. Deliberately quiet — it's a figure
+   you go looking for, not something the title screen should shout. */
+.run-tally {
+  margin-top: 8px;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 8px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--gba-ink-dim, #6a7378);
+}
 .gba-save-slot {
   display: flex;
   align-items: center;
@@ -548,8 +558,15 @@ h1, h2, .pixel-font {
   color: var(--text);
   font-family: 'Press Start 2P', monospace;
   font-size: 7px;
-  padding: 3px 6px;
-  white-space: nowrap;
+  padding: 4px 6px;
+  /* The tooltip now leads with a sentence explaining what the score measures,
+     so it has to wrap. pre-line keeps the newline before the stat breakdown
+     while still wrapping the sentence inside max-width. */
+  white-space: pre-line;
+  width: max-content;
+  max-width: 180px;
+  line-height: 1.7;
+  text-align: center;
   box-shadow: 2px 2px 0 0 #000;
   pointer-events: none;
   z-index: 10;

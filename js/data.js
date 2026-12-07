@@ -2769,6 +2769,24 @@ function getHallOfFame() {
   catch { return []; }
 }
 
+// Lifetime count of runs begun. The Hall of Fame only ever records wins, so
+// there was no attempts figure anywhere — which is the number you actually want
+// when judging whether a balance change moved anything. Incremented in
+// startNewRun, so "Play Again" counts and resuming a save does not.
+// Local-only on purpose: a counter needs a max-merge across devices, and the
+// cloud-save primitive keys are last-write-wins, which would silently discard
+// attempts. Syncing it properly is its own change.
+function getRunsStarted() {
+  const n = parseInt(localStorage.getItem('poke_runs_started') || '0', 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function bumpRunsStarted() {
+  const n = getRunsStarted() + 1;
+  try { localStorage.setItem('poke_runs_started', String(n)); } catch {}
+  return n;
+}
+
 function getUsedStarters() {
   try { return JSON.parse(localStorage.getItem('poke_used_starters') || '[]'); }
   catch { return []; }

@@ -13,7 +13,9 @@ function getRngSeed() { return _rngSeed >>> 0; }
 
 // Bumped every time a run (re)starts. In-flight async work — battle animations,
 // post-battle callbacks — captures the value at its start and bails when it
-// changes, so pressing R (reset) from any screen can't corrupt the new run.
+// changes, so starting a new run from any screen can't corrupt it. (This used
+// to say "pressing R"; that keybind no longer exists — the entry points now are
+// the title screen and Play Again.)
 let runGeneration = 0;
 
 let state = {
@@ -249,6 +251,20 @@ async function initGame() {
     }
   }
 
+  // Attempts vs wins. The Hall of Fame is the win list, so its length is the
+  // other half of the ratio without storing anything extra.
+  const tally = document.getElementById('run-tally');
+  if (tally) {
+    const started = typeof getRunsStarted === 'function' ? getRunsStarted() : 0;
+    if (started > 0) {
+      const won = typeof getHallOfFame === 'function' ? getHallOfFame().length : 0;
+      tally.textContent = `${started} run${started === 1 ? '' : 's'} started · ${won} won`;
+      tally.style.display = '';
+    } else {
+      tally.style.display = 'none';
+    }
+  }
+
   const continueBtn = document.getElementById('btn-continue-run');
   if (localStorage.getItem('poke_current_run') && !localStorage.getItem('poke_endless_state')) {
     continueBtn.style.display = '';
@@ -326,6 +342,7 @@ async function startAdventureFlow(gen) {
 // omitted/true = the area can be retried (legacy default, and what old saves get).
 async function startNewRun(nuzlockeMode = false, gen = '1', forcedStarterId = null, opts = {}) {
   runGeneration++;
+  if (typeof bumpRunsStarted === 'function') bumpRunsStarted();
   clearEndlessState();
   const savedTrainer = localStorage.getItem('poke_trainer') || null;
   const seed = (Date.now() ^ (Math.random() * 0x100000000 | 0)) >>> 0;
