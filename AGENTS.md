@@ -19,7 +19,7 @@ Push to `main` → GitHub Pages via `.github/workflows/static.yml` (uploads the 
 
 Classic scripts, one global scope, **load order is load-bearing** (`index.html`):
 
-`data` → `map` → `battle` → `endless` → `ui` → `game` → `rules` → `cloud-save`
+`data` → `map` → `battle` → `endless` → `ui` → `game` → `rules` → `cloud-save` → `playgate`
 
 - `js/data.js` — TYPE_CHART, MOVE_POOL, gym/E4/items, `GEN_RUN_CONFIG`. Boots `data/pokedex.json` (#1–649) + `data/pokedex-mods.json` era overrides (`applyEraStats()` / `getStatsEra()`). Types stay modern 18-type. Campaign gens 1–5; Tower stages 1–5 use that stage’s era stats; Tot (`runGen === 'all'`) uses modern stats. Numeric IDs use the bundle; **form slugs still fetch PokeAPI**.
 - `js/map.js` — branching node map. `NODE_TYPES` + per-layer `NODE_WEIGHTS`. Gens 2–5 use `GEN2_NODE_WEIGHTS` and rival nodes on maps 1/3/5/7.
@@ -29,6 +29,7 @@ Classic scripts, one global scope, **load order is load-bearing** (`index.html`)
 - `js/game.js` — mutable `state`, main loop, `onNodeClick` → `doBattleNode` / `doCatchNode` / `doBossNode` / …. Persistence, achievements.
 - `js/rules.js` — rules modal **and** `window.POKELIKE_RULES` (mirrored into `#pokelike-llm-spec`). Update when gameplay rules change.
 - `js/cloud-save.js` — optional `save.pokelike.xyz`. Game must work when unreachable. Every fetch needs a timeout (`SAVE_FETCH_TIMEOUT_MS`); `initGame()` **awaits** `initCloudSave()`, so a hung fetch freezes the title screen.
+- `js/playgate.js` — **spike / throwaway.** Play budget then an equal lockout: 5 min of play, then 5 min behind a blocking countdown overlay, then the budget refills. Deliberately knows nothing about `state` or any other file — own `poke_playgate` key, own injected CSS, no edits to the run save shape. Delete the file and its entry in the `index.html` loader to remove it. Budget only ticks while the tab is visible **and** there was input in the last 60s (screen id is not used — the intro runs on top of `#title-screen`). Lockout is wall-clock, so closing the tab doesn't dodge it. Tunable per load: `?play=5&lock=5` (minutes, `lock` defaults to `play`). Console: `PLAYGATE.status() / .lock() / .unlock() / .reset() / .off()`.
 
 Trainer/item sprites live under `sprites/`. Pokémon instances prefer `pokedex.json` `spriteUrl` (PokeAPI CDN) with `sprites/pokemon/{id}.png` as fallback.
 
@@ -44,4 +45,4 @@ Per-gen tables live in `GEN_RUN_CONFIG` (data.js). Branch new gen logic there �
 
 - **RNG**: `rng()` (mulberry32 in game.js) for game logic, never `Math.random()`. Seed is saved/restored with the run. `endless.js` has its own `seededRng` for region rolls.
 - **Reset safety**: `runGeneration` (game.js) increments on every run (re)start. Capture it at the start of async work (battle loops, anim callbacks) and bail if it changed.
-- **Persistence**: `localStorage` keys `poke_*` (`poke_current_run`, `poke_meta`, `poke_dex`, `poke_endless_state`, …). `saveRun()` writes `{...state, currentNodeId, rngSeed}` (drops `currentNode`). Changing `state` shape breaks existing saves. Cross-tab: `runId` + `saveSeq`; a stale tab sets `_tabStale` and stops writing.
+- **Persistence**: `localStorage` keys `poke_*` (`poke_current_run`, `poke_meta`, `poke_dex`, `poke_endless_state`, `poke_playgate`, …). `saveRun()` writes `{...state, currentNodeId, rngSeed}` (drops `currentNode`). Changing `state` shape breaks existing saves. Cross-tab: `runId` + `saveSeq`; a stale tab sets `_tabStale` and stops writing.
