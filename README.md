@@ -244,12 +244,18 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
 - [x] **Wild battles grant +1 level.** Done, and at a whole level rather than the 0.5 originally
       sketched here — which is why it needed **no fractional XP support at all**. `applyLevelGain`
       (`js/battle.js:622`) already works in whole levels, so the change was `baseGainOverride`
-      0 → 1 at the wild call site (`js/game.js:1091`). The `baseGainOverride === 0` hard-skip
-      (`js/game.js:3293`) now simply stops applying to wild fights.
-      The safety net is the **per-map level cap** (`getLevelCapForMap`, `js/game.js:3153` — the
+      0 → 1 at the wild call site (`js/game.js:1098`). The `baseGainOverride === 0` hard-skip
+      (`js/game.js:3303`) now simply stops applying to wild fights.
+      The safety net is the **per-map level cap** (`getLevelCapForMap`, `js/game.js:3160` — the
       highest level on this map's gym leader team), which is what made this safe to do after
       earlier hesitation: a team can farm wild nodes and still never outpace the boss it is
       walking toward.
+  - [x] **Campaign only — the Battle Tower stays at 0.** The cap is the whole safety argument,
+        and the Tower passes `Infinity` as its cap (`js/game.js:3304`), so the same +1 there
+        would be unbounded against a mode with its own fixed level pacing and persistent streak
+        progression. `wildBaseGain()` (`js/game.js:1049`) returns `state.isEndlessMode ? 0 : 1`
+        and the wild call site goes through it. The map tooltip (`js/map.js:1246`) and
+        `js/rules.js` both say which mode they mean, so neither promises XP the Tower won't pay.
   - [x] Side effect, accepted deliberately: because wild battles no longer hit the zero-XP
         skip, they now also earn **catch-up levels** (`js/battle.js:640-643`) and the Lucky Egg
         roll on top of the +1. In practice catch-up rarely fires on a wild fight, since wild
@@ -264,8 +270,9 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
         The argument against is that an alpha is a *harder* wild encounter now granting strictly
         less than the plain wild fight beside it, which reads backwards.
   - [x] Documented. `js/rules.js` updated in both surfaces — `xp_rewards.wild` 0 → 1, the
-        `xp_note` and `BATTLE` node description, and both player-facing rules lines — plus the
-        map node tooltip label, which still read "Wild Battle — no XP" (`js/map.js:1243`).
+        `xp_note` and `BATTLE` node description, and both player-facing rules lines, each
+        qualified as campaign-only — plus the map node tooltip label, which still read
+        "Wild Battle — no XP" (`js/map.js:1246`) and now says that only in the Tower.
 - [ ] **Losing a battle should retry that battle after a delay.** This is net-new — the existing
       retry is *floor*-scoped and is not what's wanted. `showGameOver` (`js/game.js:3341`) routes
       to `showLevelRetryScreen` (`js/game.js:3386`) when

@@ -83,7 +83,7 @@ const POKELIKE_RULES = {
       "There are ~11 content layers per map plus a guaranteed Gym Leader (BOSS) at the end.",
     node_types: {
       START: "Your entry point.",
-      BATTLE: "Wild Pokémon battle. Gives the whole team +1 level — less than a trainer or a boss.",
+      BATTLE: "Wild Pokémon battle. In the campaign it gives the whole team +1 level — less than a trainer or a boss. In the Battle Tower wild fights still give nothing.",
       TRAINER: "Trainer battle. +2 levels on win.",
       BOSS: "Gym Leader (or, on the last map, the Elite Four + Champion). +3 levels on win. The league " +
             "full-heals and revives your team before each of its five battles; a loss restarts the whole " +
@@ -116,7 +116,7 @@ const POKELIKE_RULES = {
     xp_note:
       "The WHOLE team shares XP; fainted members earn one level less (min +1), so nobody falls behind " +
       "but staying alive pays. A dynamic per-map level cap prevents over-leveling so bosses stay a threat. " +
-      "Wild battles give +1 level, trainer fights +2, the rival +3 and gym/Elite bosses +3; a Pokémon clearly below the enemies it beats gains extra catch-up XP on top of any of those. Legendary and alpha mini-boss fights give no levels at all — they hand out the Pokémon itself or a held item instead. The level cap is the map's strongest boss level.",
+      "In the campaign, wild battles give +1 level, trainer fights +2, the rival +3 and gym/Elite bosses +3; a Pokémon clearly below the enemies it beats gains extra catch-up XP on top of any of those. Legendary and alpha mini-boss fights give no levels at all — they hand out the Pokémon itself or a held item instead. The level cap is the map's strongest boss level.",
     level_cap_note:
       "The cap equals the highest level on this map's gym leader team (on the Elite Four map, the highest " +
       "across all their teams). A Pokémon at or above the cap gains NOTHING from further battles — it is " +
@@ -276,7 +276,7 @@ const _GUIDE_SECTIONS = [
     </ul>` },
   { id: 'team', icon: '📈', title: 'Team & XP', html: `
     <ul>
-      <li><b>The whole team shares XP</b> — wild battles +1, trainers +2, rival +3, gym/Elite +3, capped at the map's
+      <li><b>The whole team shares XP</b> — wild battles +1 (campaign only), trainers +2, rival +3, gym/Elite +3, capped at the map's
       level cap. Fainted Pokémon still earn XP but one level less (min +1): nobody falls behind, but
       keeping your team alive pays.</li>
       <li>Fainted Pokémon revive automatically when you reach the next map; mid-map use a Pokémon Center,

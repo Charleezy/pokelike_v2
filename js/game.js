@@ -1043,6 +1043,13 @@ function getLevelForNode(node, rnd = rng) {
   return Math.min(_ceil, Math.max(_mapFloor, Math.max(minL, base + Math.floor(rnd() * spread))));
 }
 
+// Base level gain for a wild fight. The campaign's +1 is bounded by the per-map
+// level cap; the Tower passes Infinity as its cap, so the same +1 there would be
+// unbounded against a mode with its own fixed level pacing. Keep the Tower at 0.
+function wildBaseGain() {
+  return state.isEndlessMode ? 0 : 1;
+}
+
 async function doBattleNode(node) {
   // Difficulty linearization: wild Pokémon run BELOW the node level early —
   // the player enters each map at the PREVIOUS map's cap while the route
@@ -1088,7 +1095,7 @@ async function doBattleNode(node) {
   if (titleEl) titleEl.textContent = `Wild ${enemy.name} appeared!`;
   if (subEl) subEl.textContent = `Level ${enemy.level}`;
   const won = await new Promise(resolve => {
-    runBattleScreen([enemy], false, () => resolve(true), () => resolve(false), null, [], 1);
+    runBattleScreen([enemy], false, () => resolve(true), () => resolve(false), null, [], wildBaseGain());
   });
   if (!won) { showGameOver(); return; }
   if (state.isEndlessMode) await applyEndlessBugTrait();
