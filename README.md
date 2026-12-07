@@ -53,8 +53,13 @@ cache). For example, battle values in `js/battle.js` or Pokémon data in `js/dat
 ## Play gate (spike — throwaway)
 
 Self-imposed friction, in the same spirit as the habit-gate side of the project: you get
-**5 minutes of play, then the game locks for an equal 5 minutes** behind a full-screen
-countdown. When it expires the budget refills and play resumes.
+**5 minutes of play, then the game locks for 90 seconds** behind a full-screen countdown. When
+it expires the budget refills and play resumes.
+
+It started as an equal 5-on, 5-off, which was the original premise. Five minutes of staring at
+a countdown turned out to be long enough that you close the tab instead of waiting, which
+defeats the point — the lockout has to interrupt you, not end the session. `?lock=5` restores
+the equal version.
 
 - **The clock doesn't start until your first trainer, rival or gym battle ends.** Title screen,
   naming, mode, starter, the map, wild encounters and shopping are all free — the budget only
@@ -68,9 +73,8 @@ countdown. When it expires the budget refills and play resumes.
   60s — idling or reading doesn't burn it.
 - The lockout is **wall-clock**: closing the tab, reloading, or clearing the run doesn't dodge
   it. (Clearing `localStorage` does — it's a spike, not a prison.)
-- Tune it per page load: `?play=5&lock=5`, in minutes. `lock` defaults to whatever `play` is,
-  which is what makes the delay "equal". `?play=0.5&lock=0.5` gives a 30s/30s loop for
-  feel-testing.
+- Tune it per page load: `?play=5&lock=1.5`, in minutes — those are also the defaults.
+  `?play=0.5&lock=0.5` gives a 30s/30s loop for feel-testing.
 - Console escape hatches: `PLAYGATE.status()`, `.arm()` (start the clock without fighting a
   trainer), `.unlock()`, `.lock()`, `.reset()`, `.off()`.
 
