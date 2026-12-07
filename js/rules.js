@@ -88,10 +88,10 @@ const POKELIKE_RULES = {
       BOSS: "Gym Leader (or, on the last map, the Elite Four + Champion). +3 levels on win. The league " +
             "full-heals and revives your team before each of its five battles; a loss restarts the whole " +
             "gauntlet from the first member, not the battle you fell on.",
-      CATCH: "Catch a wild Pokémon to add to your team/box.",
+      CATCH: "Catch a wild Pokémon to add to your team/box. Maps 1 and 2 roll these at double the usual rate, so you can build type coverage before the second gym; from map 3 on the rate returns to normal. Nuzlocke shares the early-map boost but still rolls no extra catches from map 3 on.",
       ITEM: "Pick up an item.",
       QUESTION: "Random event.",
-      POKECENTER: "Fully heal your team (one in the middle and one near the end are guaranteed).",
+      POKECENTER: "Fully heal your team. Two rows are guaranteed to hold Centers — one in the middle, one near the end — and each of those rows holds two of them, so healing is reachable from either branch. A route still takes one node per row, so it is two heals per map.",
       LEGENDARY: "Legendary Pokémon encounter.",
       MOVE_TUTOR: "Upgrade the power tier of EVERY move the chosen Pokémon knows (a dual-type learns both). At least 2 Move Tutor nodes are guaranteed per map.",
       TRADE: "Swap a Pokémon for one 3 levels higher.",
@@ -242,7 +242,9 @@ const _GUIDE_SECTIONS = [
       <li><b>⚔ Wild battle</b> (<b>no XP</b> — risk and catch chances only) · <b>⚑ Trainer</b> (+2 levels,
       themed teams) · <b>♛ Gym</b> (+3 levels)</li>
       <li><b>⬟ Catch</b> — recruit a wild Pokémon · <b>✦ Item</b> · <b>? Random event</b></li>
-      <li><b>+ Pokémon Center</b> — two guaranteed full heals per map: one mid-map, one before the gym</li>
+      <li><b>+ Pokémon Center</b> — two guaranteed full heals per map: one mid-map, one before the gym.
+          Each sits on two columns of its row, so you can reach one whichever branch you took — but
+          since a route takes one node per row, it is still only two heals.</li>
       <li><b>♪ Move Tutor</b> — upgrade the power tier of every move one Pokémon knows (at least 2 per map, guaranteed) ·
       <b>⇄ Trade</b> — swap a Pokémon for one 3 levels higher</li>
       <li><b>⚝ Legendary</b> — beat it to recruit it (maps 6+)</li>

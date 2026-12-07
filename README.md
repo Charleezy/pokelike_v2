@@ -499,10 +499,17 @@ surfacing information that's already in the data, **without changing how battles
         only when someone is damaged, `max_revive` only when someone is fainted — so the moment
         you most need one, it's still an 8% roll.
   - [ ] **Pokémon Centers are never rolled.** `pokecenter` is weight **0 on every layer** of both
-        `NODE_WEIGHTS` and `GEN2_NODE_WEIGHTS`. They exist only as two forced placements per map
-        — one mid-map, one on the last content layer (`js/map.js:169-176`). So per map the
+        `NODE_WEIGHTS` and `GEN2_NODE_WEIGHTS`. They exist only as forced placements on two
+        layers — one mid-map, one on the last content layer (`js/map.js:169-190`). So per map the
         healing is: the arrival full-heal, a mid-map centre, a pre-boss centre, and whatever
         consumables happened to drop.
+  - [x] **Those two layers now hold two Centres each, not one.** A route takes exactly one node
+        per layer, so the healing per run is unchanged — but with a single Centre column the only
+        viable line down a map was whatever threaded to it, and every other decision was
+        subordinate. Measured over 4000 generated maps: both Centres were reachable on **93.8%**
+        of maps before and **100%** after, and the best route that still takes both Centres went
+        from **3.45** catch nodes to **3.96** on maps 3+ purely from the freed-up routing. A route
+        still can't collect more than two Centres, because they live on two layers only.
   - [ ] **A shop is the better fix than drop weights.** Weighting consumables up makes healing
         more likely; a shop makes it *choosable*, which is the actual problem — you want the
         potion on the node where you're hurt, not on a lucky roll three nodes earlier. It also
@@ -514,6 +521,28 @@ surfacing information that's already in the data, **without changing how battles
   - [ ] Note the league is already covered — all five battles happen inside the boss node, so no
         map-level healing could ever reach them. That's why they got an explicit full-heal rather
         than a pacing tweak.
+
+- [x] **Maps 1–2 roll double the catch nodes.** Reported from play: runs were being lost on the
+      second gym because the first map offered essentially one other Pokémon, and a map-1 team is
+      often the wrong type answer to gym 2 — difficulty hidden behind a roll the player never got
+      to influence. `pickType` already closes over `mapIndex` (it uses it for legendaries), so
+      `w.catch *= 2` for `mapIndex < 2` (`js/map.js`). Campaign only: the Tower's map indices are
+      its own and it halves catches deliberately. From map 3 on you normally have a full team and
+      the rate reverts.
+  - [x] **Nuzlocke shares the early-map boost.** It otherwise zeroes `w.catch` entirely; it now
+        does that only from map 3 on. The coverage problem is strictly worse in a mode where a
+        loss is permanent. Note Nuzlocke lands slightly *above* Normal on maps 1–2 (5.76 vs 5.46
+        catch nodes on a best route that still heals twice), because its layer-1 pair is two
+        Catch nodes rather than Catch + Battle, so the first catch is guaranteed rather than a
+        choice against the opening fight.
+  - [x] Measured over 4000 generated maps, counting the best route that **also takes both
+        Centres** (healing isn't optional, so that's the route a player actually walks): maps 1–2
+        went **3.45 → 5.46** catch nodes in Normal and **1.00 → 5.76** in Nuzlocke. These are
+        ceilings, not typical routes — a real route also wants trainers, items and tutors — so
+        treat the ratio as the signal, not the absolute.
+  - [ ] **Open: the layer-1 pair is still Catch + Battle in Normal.** Making both Catch on maps
+        1–2, as Nuzlocke already does, is the next lever if this still plays thin. It costs the
+        opening battle's XP, which is why it wasn't taken here.
 
 - [ ] **Bill's PC — store and retrieve Pokémon.** Today a full team makes catching destructive:
       `showSwapScreen` (`js/game.js:1620`) asks which member to replace, and the replaced one is
