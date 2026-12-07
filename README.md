@@ -411,6 +411,23 @@ surfacing information that's already in the data, **without changing how battles
         all do, so the preview reads from the same data the fight is built from and can't
         disagree with it; everything else still falls back to the pokedex lookup.
 
+- [x] **The Vacuum Score tooltip says what the number is.** It already had a hover, but the hover
+      was only the breakdown — `Atk 120 · Bulk 45 · Spe 60 (x1.00)` — which explains how the
+      score was assembled without ever saying what it measures. It now leads with
+      "Overall power, from this Pokémon's attack, toughness and speed." and keeps the breakdown
+      underneath. The tooltip CSS went from `nowrap` to `pre-line` with a `max-width` so the
+      sentence wraps instead of running off the card.
+
+- [x] **Run tally on the title screen.** `N runs started · M won`, under the save slots, hidden
+      until the first run. The Hall of Fame has only ever recorded wins, so there was no attempts
+      figure anywhere — which is exactly the number you want when judging whether a balance
+      change moved anything. `poke_runs_started` is bumped in `startNewRun`, so "Play Again"
+      counts and resuming a save does not; wins come from `getHallOfFame().length`, so nothing
+      extra is stored.
+  - [ ] **Local-only for now.** A counter needs a max-merge across devices and the cloud-save
+        `PRIMITIVE_KEYS` are last-write-wins (`js/cloud-save.js`), which would silently discard
+        attempts made on another device. Syncing it properly is its own change.
+
 - [ ] **Type chart in the Pokédex.** `TYPE_CHART` already holds the full matrix
       (`js/data.js:3`, consumed at `js/data.js:30-31`). The Pokédex modal already exists with a
       tab system — `openPokedexModal(initialTab)` at `js/ui.js:4678`, opened from
@@ -634,6 +651,71 @@ surfacing information that's already in the data, **without changing how battles
 
 
 ### Bigger features
+
+- [ ] **Daycare — store up to 2 Pokémon and retrieve them, held at the team's median level.**
+      The levelling rule is the interesting part: a stored Pokémon tracks the **median level of
+      the current team**, so parking something is neither a punishment nor a way to bank a
+      low-level mon and collect a free carry later. It cleanly solves the problem Bill's PC was
+      filed against — today a catch past `state.maxTeamSize` is a permanent deletion
+      (`showSwapScreen`, `state.team.splice(idx, 1, newPoke)`) — while staying bounded at two
+      slots rather than an unlimited box.
+  - [ ] Decide where it is reachable: a node type of its own, attached to Pokémon Centers
+        (`doPokeCenterNode`), or at map start (`startMap`), which is already a natural pause with
+        a full heal. Map-start is the best fit for companion mode, same argument as Bill's PC.
+  - [ ] Decide what "median" means on an even-sized team, and whether retrieval re-levels on the
+        way out or the stored mon tracks continuously. Continuous tracking is simpler to explain
+        and harder to game.
+  - [ ] Additive state only — `state.daycare: []` with a default. `AGENTS.md` is explicit that
+        changing the `state` shape breaks existing saves.
+  - [ ] Overlaps with **Bill's PC** below; these are probably one feature, not two. Decide which
+        shape to build before starting either.
+
+- [ ] **Research the exact scope of adding abilities, as the original pokelike has.** Research
+      task, not a build task — the answer is a written scope, not a PR. The whole game assumes
+      their absence: `js/ui.js` says so in as many words where the Vacuum Score is defined
+      ("useful here because this game has no abilities — the usual biggest confounder in a
+      stats-only rating"), and `battle.js` is a single engine with no hook points for
+      on-switch / on-hit / passive effects.
+  - [ ] What to answer: how many abilities would actually be needed for #1–649 and whether a
+        partial set is coherent; where the hooks go in `runBattleRound` / `executeTurn`; what it
+        does to the Tower's seeded replays (`AGENTS.md` warns the auto-path rng/event order is
+        load-bearing); whether `pokedex.json` carries ability data already or it needs a new
+        bundle; and what it invalidates — the Vacuum Score, every boss roster that was tuned
+        without them, and the difficulty numbers in this README.
+  - [ ] Worth pricing the smallest coherent version too: abilities on bosses only, or a
+        hand-picked set of ~20, rather than all of them.
+
+- [ ] **Poké Marts — buy items with gold earned from trainers and gym leaders,** as the original
+      pokelike has. This is the "shop" idea below, with the currency question answered: gold from
+      beating trainers and leaders, rather than a new run-local currency or habitium.
+  - [ ] The case for it is already written up under *Shops* below — a shop makes healing
+        **choosable** rather than a lucky roll, which is the actual complaint. Read that entry
+        first; this one only settles the currency.
+  - [ ] Decide the payout table (trainer / rival / gym / Elite), where marts appear (own node
+        type, or attached to Pokémon Centers), and whether they sell held items or consumables
+        only. Payouts want to line up with the existing XP ladder — trainer 2, rival 3, gym 3.
+  - [ ] Additive state — `state.gold` with a default, for the same save-shape reason as above.
+
+- [ ] **Reach the menu from any screen.** Today `showScreen(id)` swaps one `.screen` for another
+      with no persistent chrome, so the Pokédex, team and gym-leader preview are unreachable from
+      exactly the screens where you need them — choosing what to catch, what to swap out, what to
+      trade. That's a decision made blind for no reason: the information is all local and already
+      rendered elsewhere.
+  - [ ] Likely shape: a small persistent button cluster outside the `.screen` divs (the battle
+        anim canvas already lives outside them at `index.html`), opening the existing modals
+        rather than new screens. `openPokedexModal(initialTab)` already takes a tab argument.
+  - [ ] Catch is the motivating case — you want the gym-leader roster and your own team side by
+        side while picking. The gym tooltip already renders that roster via `bossTeamRows`.
+
+- [ ] **Trades are fully random — offer a choice of 2.** `doTradeNode` currently promises
+      "a random Pokémon 3 levels higher" and delivers exactly that: you pick which of yours to
+      give up, but what you get back is a roll. Picking the trade-in but not the trade-out is the
+      half of the decision that doesn't matter.
+  - [ ] Offering two candidates makes it a real decision without making it strictly better —
+        it's the same shape as the catch screen, which already presents three choices and has the
+        card UI, keyboard bindings (`Digit1-3`) and reroll affordance to copy.
+  - [ ] Keep the +3 level rule. Roll both candidates from the same node-keyed seeded stream the
+        trainer preview uses (`planTrainerTeam` / `nodeSeed`), so a reload can't reroll the offer.
 
 - [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream
       game is reportedly a 200–400 run grind for a single regional win. That is not the goal
