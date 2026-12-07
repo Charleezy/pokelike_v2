@@ -1131,15 +1131,18 @@ function getSilverHoverLabel() {
     const last   = team[team.length - 1];
     team[team.length - 1] = { ...starterArr[stage], level: last.level };
   }
-  const teamHtml = team.map(p =>
-    `<div style="color:#ccc;font-size:9px;">${p.name} <span style="color:#aaa;">Lv${p.level}</span></div>`
-  ).join('');
+  // Use the shared roster row, same as the gym, league and trainer tooltips.
+  // This one predated bossTeamRows and hand-rolled its own name+level markup,
+  // which is why the rival slot was the only roster preview in the game with no
+  // type chips — the one fight where knowing the matchup matters most, since
+  // it's a fixed, scouted roster rather than a random route encounter.
+  const teamHtml = `<div class="tt-team">${bossTeamRows(team)}</div>`;
   const nuzlockeMode = typeof state !== 'undefined' && state.nuzlockeMode;
   const noPermaDeath = nuzlockeMode
     ? `<div style="color:#7ecf7e;font-size:9px;margin-bottom:4px;">No Perma-Death</div>`
     : '';
   const title = isVillainLbl ? data.leader : 'Rival Silver';
-  return `<div style="font-weight:bold;margin-bottom:2px;">${title}</div>` +
+  return `<div class="tt-title">${title}</div>` +
          `<div style="color:#ffd76b;font-size:9px;">+3 Levels for the whole team</div>` +
          `<div style="color:#7ecf7e;font-size:9px;margin-bottom:4px;">Heals you after battle</div>` +
          noPermaDeath +
@@ -1150,8 +1153,14 @@ function getSilverHoverLabel() {
 // even in older-gen runs, so there's no era lookup here. Returns '' when the
 // pokedex bundle hasn't loaded or the species isn't in it (form slugs), so the
 // row degrades to name + level rather than breaking.
-function typeBadgesHtml(speciesId) {
-  const types = typeof getSpeciesTypes === 'function' ? getSpeciesTypes(speciesId) : [];
+// `typesOverride` is for rosters that carry their own types in the table the
+// fight is actually built from (the rival encounters and Silver's starter
+// lines). Preferring those means the preview can't disagree with the battle,
+// and it still renders if the pokedex bundle hasn't loaded yet.
+function typeBadgesHtml(speciesId, typesOverride) {
+  const types = (typesOverride && typesOverride.length)
+    ? typesOverride
+    : (typeof getSpeciesTypes === 'function' ? getSpeciesTypes(speciesId) : []);
   if (!types || !types.length) return '';
   const chips = types
     .map(t => `<span class="type-badge type-${String(t).toLowerCase()}">${t}</span>`)
@@ -1195,7 +1204,7 @@ function bossTeamRows(team, showLevels = true) {
       <img class="tt-poke-sprite" src="sprites/pokemon/${p.speciesId}.png" onerror="this.style.visibility='hidden'">
       <div class="tt-poke-info">
         <span class="tt-poke-name">${p.name}</span>
-        ${typeBadgesHtml(p.speciesId)}
+        ${typeBadgesHtml(p.speciesId, p.types)}
       </div>
       ${p.heldItem && typeof itemIconHtml === 'function' ? `<span class="tt-poke-item">${itemIconHtml(p.heldItem, 16)}</span>` : ''}
       ${showLevels ? `<span class="tt-poke-lv">Lv${p.level}</span>` : ''}

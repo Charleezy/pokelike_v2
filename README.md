@@ -395,6 +395,22 @@ surfacing information that's already in the data, **without changing how battles
 
 ### Show more, change nothing
 
+- [x] **Rival-slot tooltips show types.** The rival node (Silver in Gen 2, Team Aqua/Magma in
+      Gen 3, Galactic in 4, Plasma in 5 — all the SILVER node type, all +3 levels and a full heal
+      after) was the only roster preview in the game with no type chips. `getSilverHoverLabel`
+      (`js/map.js`) predates `bossTeamRows` and hand-rolled its own name-and-level markup, so it
+      never picked up the chips, sprites or held-item slots every other roster tooltip got. It now
+      calls `bossTeamRows` like the gym, league and trainer tooltips do.
+  - [x] This is the fight where the preview matters most: the roster is fixed and scouted from
+        `AQUA_MAGMA_ENCOUNTERS` / `SILVER_ENCOUNTERS` / `GALACTIC_` / `PLASMA_` by map slot, not
+        rolled, so there was no reason to withhold it — and in Gen 2 the last slot is whichever
+        starter line counters yours (`SILVER_STARTER_LINES`), which is precisely the matchup
+        information a player wants before committing.
+  - [x] `typeBadgesHtml` takes an optional `typesOverride`, and `bossTeamRows` passes each
+        entry's own `types` when the table carries them. The rival tables and the starter lines
+        all do, so the preview reads from the same data the fight is built from and can't
+        disagree with it; everything else still falls back to the pokedex lookup.
+
 - [ ] **Type chart in the Pokédex.** `TYPE_CHART` already holds the full matrix
       (`js/data.js:3`, consumed at `js/data.js:30-31`). The Pokédex modal already exists with a
       tab system — `openPokedexModal(initialTab)` at `js/ui.js:4678`, opened from
