@@ -1,8 +1,9 @@
 // playgate.js — SPIKE / THROWAWAY.
 //
-// Self-imposed friction: you get a play budget of N minutes, and when it runs
-// out the game locks for an equal N minutes with a countdown on screen. Then it
-// unlocks and the budget refills.
+// Self-imposed friction: you get a play budget of 5 minutes, and when it runs
+// out the game locks for 90 seconds with a countdown on screen. Then it unlocks
+// and the budget refills. The clock doesn't start until your first trainer,
+// rival or gym battle ends, so none of the run-up costs you anything.
 //
 // Deliberately self-contained so it can be deleted in one `rm` + one line of
 // index.html: no edits to state shape, no new save keys inside poke_current_run,
@@ -11,7 +12,8 @@
 //
 // Feel-testing knobs (no reload loop needed — just change the URL):
 //   ?play=0.5&lock=0.5   30s of play, 30s of lockout
-//   ?play=5              5 min play, 5 min lockout (lock defaults to play)
+//   ?play=5&lock=5       the original equal-time version
+//   (defaults: play 5 min, lock 1.5 min)
 // Console:
 //   PLAYGATE.status()    current numbers
 //   PLAYGATE.arm()       start the clock without fighting a trainer
@@ -40,7 +42,11 @@
   }
   const PLAY_MIN = minutesParam('play', 5);
   const PLAY_MS = Math.round(PLAY_MIN * 60000);
-  const LOCK_MS = Math.round(minutesParam('lock', PLAY_MIN) * 60000);
+  // The lockout no longer mirrors the play budget. An equal 5 minutes was the
+  // original premise and it was simply too long to sit through; 90 seconds is
+  // still a real interruption without being a reason to close the tab. Pass
+  // ?lock= to override, including ?lock=5 for the original equal-time version.
+  const LOCK_MS = Math.round(minutesParam('lock', 1.5) * 60000);
 
   let remaining = PLAY_MS;   // play budget left, ms
   let lockedUntil = 0;       // epoch ms; 0 = not locked
