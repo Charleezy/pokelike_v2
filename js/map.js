@@ -99,9 +99,23 @@ function generateMap(mapIndex, nuzlockeMode = false, gen2Mode = false) {
     const w = gen2Like
       ? { ...GEN2_NODE_WEIGHTS }
       : { ...NODE_WEIGHTS[Math.min(ci, NODE_WEIGHTS.length - 1)] };
-    if (mapIndex >= 5 && ci >= 2 && !(typeof state !== 'undefined' && state.isEndlessMode)) w.legendary = 2;
-    if (nuzlockeMode) { w.catch = 0; } // no extra catches, but trades are allowed
-    if (typeof state !== 'undefined' && state.isEndlessMode) { w.trade = 0; w.catch = Math.floor(w.catch / 2); }
+    const _ptEndless = typeof state !== 'undefined' && state.isEndlessMode;
+    if (mapIndex >= 5 && ci >= 2 && !_ptEndless) w.legendary = 2;
+    // Maps 1–2 offer double the catches. A route only walks 11 content nodes, so
+    // at the base weights it saw ~1.5 catch offers plus the guaranteed layer-1
+    // one — and a map-1 team is frequently the wrong answer to gym 2, which ends
+    // runs on type coverage the player never had a chance to build. From map 3
+    // on you normally have a full team, so this reverts to the base rates.
+    // Campaign only: the Tower's map indices are its own and it halves catches
+    // on purpose.
+    const EARLY_CATCH_MAPS = 2;
+    const isEarlyMap = !_ptEndless && mapIndex < EARLY_CATCH_MAPS;
+    if (isEarlyMap) w.catch *= 2;
+    // Nuzlocke normally rolls no extra catches at all. It keeps that from map 3
+    // on, but shares the early-map doubling — the coverage problem it is there
+    // to solve is strictly worse in a mode where a loss is permanent.
+    if (nuzlockeMode && !isEarlyMap) { w.catch = 0; } // trades are allowed either way
+    if (_ptEndless) { w.trade = 0; w.catch = Math.floor(w.catch / 2); }
     const type = weightedRandom(w);
     // Endless region 3: 1/6 catch nodes become legendary encounters
     if (type === NODE_TYPES.CATCH &&
@@ -166,13 +180,30 @@ function generateMap(mapIndex, nuzlockeMode = false, gen2Mode = false) {
     const size = CONTENT_SIZES[ci];
     const layer = Array.from({ length: size }, (_, c) => makeNode(`n${l}_${c}`, pickType(ci), l, c));
 
-    // Guarantee a pokecenter near the boss AND one mid-map (the ladder now
-    // climbs to the cap, so the back half needs a breather).
+    // Guarantee pokecenters near the boss AND mid-map (the ladder now climbs to
+    // the cap, so the back half needs a breather).
+    //
+    // TWO per healing layer, not one. A route visits exactly one node per layer,
+    // so this does not add a single heal to a run — but with one centre column
+    // per layer, the only viable line down the map was whatever threaded to it,
+    // and every other decision was subordinate to that. Two columns means the
+    // healing stops dictating the route. Centres still live on these two layers
+    // only, so no route can ever collect more than two of them.
     const isMidLayer = ci === Math.floor(contentCount / 2);
-    if ((ci === contentCount - 1 || isMidLayer) && !layer.some(n => n.type === NODE_TYPES.POKECENTER)) {
-      const idx = Math.floor(rng() * size);
-      layer[idx].type = NODE_TYPES.POKECENTER;
-      delete layer[idx].trainerSprite;
+    if (ci === contentCount - 1 || isMidLayer) {
+      // Leave at least one non-centre node, so the layer is still a choice.
+      const want = Math.min(2, size - 1);
+      // Two distinct columns from two rng() draws — cheaper than a shuffle and
+      // keeps the seeded stream short.
+      const a = Math.floor(rng() * size);
+      let b = Math.floor(rng() * (size - 1));
+      if (b >= a) b++;
+      for (const idx of [a, b]) {
+        if (layer.filter(n => n.type === NODE_TYPES.POKECENTER).length >= want) break;
+        if (layer[idx].type === NODE_TYPES.POKECENTER) continue;
+        layer[idx].type = NODE_TYPES.POKECENTER;
+        delete layer[idx].trainerSprite;
+      }
     }
 
     layers.push(layer);
@@ -1240,7 +1271,11 @@ function getNodeLabel(node) {
     (state.gen2Mode || (typeof getRunGen === 'function' && ['3', '4', '5'].includes(getRunGen())));
   const labels = {
     [NODE_TYPES.START]:      'Start',
-    [NODE_TYPES.BATTLE]:     'Wild Battle — +1 level',
+    // The +1 is campaign-only (wildBaseGain in game.js keeps the Tower at 0),
+    // so the tooltip has to say so too or it promises XP the Tower won't pay.
+    [NODE_TYPES.BATTLE]:     (typeof state !== 'undefined' && state.isEndlessMode)
+                               ? 'Wild Battle — no XP'
+                               : 'Wild Battle — +1 level',
     [NODE_TYPES.CATCH]:      'Catch Pokemon',
     [NODE_TYPES.ITEM]:       'Item',
     [NODE_TYPES.QUESTION]:   'Random Event',

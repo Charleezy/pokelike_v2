@@ -33,6 +33,7 @@ Then open http://127.0.0.1:8000/ in your browser.
   - `game.js` — main loop and state
   - `rules.js` — human-readable rules + machine-readable LLM spec
   - `cloud-save.js` — cloud save (optional, points to save.pokelike.xyz)
+  - `playgate.js` — **spike**: play budget + equal lockout timer (see below)
 - `ui/`, `sprites/` — local images (backgrounds, buttons, etc.)
 
 See `AGENTS.md` for the architecture in detail (load order is load-bearing).
@@ -48,6 +49,34 @@ See `AGENTS.md` for the architecture in detail (load order is load-bearing).
 
 Edit any file under `js/` or `css/` and reload the page (Cmd+Shift+R to bypass the
 cache). For example, battle values in `js/battle.js` or Pokémon data in `js/data.js`.
+
+## Play gate (spike — throwaway)
+
+Self-imposed friction, in the same spirit as the habit-gate side of the project: you get
+**5 minutes of play, then the game locks for an equal 5 minutes** behind a full-screen
+countdown. When it expires the budget refills and play resumes.
+
+- **The clock doesn't start until your first trainer, rival or gym battle ends.** Title screen,
+  naming, mode, starter, the map, wild encounters and shopping are all free — the budget only
+  starts once you're properly into the run. The pill shows `◇ starts at your first battle`
+  until then.
+- Arming is per page load, not saved. Every time you sit down you get the run-up free; the
+  flip side is that reloading mid-run disarms the clock until the next trainer battle.
+- A pill top-right shows the budget left and what the lockout will cost. It goes red in the
+  last minute, and shows `⏸` when the clock is paused.
+- The budget only ticks while the tab is **in front** and you've touched something in the last
+  60s — idling or reading doesn't burn it.
+- The lockout is **wall-clock**: closing the tab, reloading, or clearing the run doesn't dodge
+  it. (Clearing `localStorage` does — it's a spike, not a prison.)
+- Tune it per page load: `?play=5&lock=5`, in minutes. `lock` defaults to whatever `play` is,
+  which is what makes the delay "equal". `?play=0.5&lock=0.5` gives a 30s/30s loop for
+  feel-testing.
+- Console escape hatches: `PLAYGATE.status()`, `.arm()` (start the clock without fighting a
+  trainer), `.unlock()`, `.lock()`, `.reset()`, `.off()`.
+
+It is one file (`js/playgate.js`) plus one word in the `index.html` script loader, and it
+touches no game state — it arms itself by wrapping the node handlers `game.js` already puts on
+`window`, rather than by editing them. Deleting both removes it completely.
 
 ## Companion mode roadmap (planned, not built)
 
@@ -277,12 +306,18 @@ The auto-battle machinery already existed; it just wasn't reachable from campaig
 - [x] **Wild battles grant +1 level.** Done, and at a whole level rather than the 0.5 originally
       sketched here — which is why it needed **no fractional XP support at all**. `applyLevelGain`
       (`js/battle.js:622`) already works in whole levels, so the change was `baseGainOverride`
-      0 → 1 at the wild call site (`js/game.js:1091`). The `baseGainOverride === 0` hard-skip
-      (`js/game.js:3293`) now simply stops applying to wild fights.
-      The safety net is the **per-map level cap** (`getLevelCapForMap`, `js/game.js:3153` — the
+      0 → 1 at the wild call site (`js/game.js:1314`). The `baseGainOverride === 0` hard-skip
+      (`js/game.js:3562`) now simply stops applying to wild fights.
+      The safety net is the **per-map level cap** (`getLevelCapForMap`, `js/game.js:3415` — the
       highest level on this map's gym leader team), which is what made this safe to do after
       earlier hesitation: a team can farm wild nodes and still never outpace the boss it is
       walking toward.
+  - [x] **Campaign only — the Battle Tower stays at 0.** The cap is the whole safety argument,
+        and the Tower passes `Infinity` as its cap (`js/game.js:3563`), so the same +1 there
+        would be unbounded against a mode with its own fixed level pacing and persistent streak
+        progression. `wildBaseGain()` (`js/game.js:1265`) returns `state.isEndlessMode ? 0 : 1`
+        and the wild call site goes through it. The map tooltip (`js/map.js:1277`) and
+        `js/rules.js` both say which mode they mean, so neither promises XP the Tower won't pay.
   - [x] Side effect, accepted deliberately: because wild battles no longer hit the zero-XP
         skip, they now also earn **catch-up levels** (`js/battle.js:640-643`) and the Lucky Egg
         roll on top of the +1. In practice catch-up rarely fires on a wild fight, since wild
@@ -291,19 +326,15 @@ The auto-battle machinery already existed; it just wasn't reachable from campaig
         either way.
   - [x] New table — **wild 1**, trainer 2, rival 3, gym leader 3, Elite 3; legendary and alpha
         mini-boss still 0.
-  - [x] **Battle Tower wild fights stay at 0** (`wildBaseGain()`, `js/game.js`). `doBattleNode` is
-        not campaign-only — `onEndlessNodeClick` delegates Tower battle nodes to `onNodeClick` —
-        and the Tower passes `Infinity` as its level cap, so the +1 there would have been
-        unbounded against a mode with its own fixed level pacing. The cap is the whole safety
-        argument for this change, so where there is no cap there is no +1.
   - [ ] **Open: should alpha mini-bosses and legendaries stay at 0?** Both still pass
         `baseGainOverride = 0` (`js/game.js:2242`, `js/game.js:2753`). The argument for leaving
         them is that each already pays out its own reward — a held item, or the legendary itself.
         The argument against is that an alpha is a *harder* wild encounter now granting strictly
         less than the plain wild fight beside it, which reads backwards.
   - [x] Documented. `js/rules.js` updated in both surfaces — `xp_rewards.wild` 0 → 1, the
-        `xp_note` and `BATTLE` node description, and both player-facing rules lines — plus the
-        map node tooltip label, which still read "Wild Battle — no XP" (`js/map.js:1243`).
+        `xp_note` and `BATTLE` node description, and both player-facing rules lines, each
+        qualified as campaign-only — plus the map node tooltip label, which still read
+        "Wild Battle — no XP" (`js/map.js:1277`) and now says that only in the Tower.
 - [ ] **Losing a battle should retry that battle after a delay.** This is net-new — the existing
       retry is *floor*-scoped and is not what's wanted. `showGameOver` (`js/game.js:3341`) routes
       to `showLevelRetryScreen` (`js/game.js:3386`) when
@@ -686,8 +717,10 @@ surfacing information that's already in the data, **without changing how battles
         **(a)** an opt-in "auto also catches" setting that picks a catch target by the same kind
         of deterministic policy `chooseAutoNode` uses — it breaks the "never spend a decision"
         rule on purpose, and is the only option that makes unattended runs actually viable;
-        **(b)** front-load catch nodes into early layers so the team is built in one short burst
-        of input and the rest of the map is uninterrupted (already a Phase 3 item);
+        **(b)** front-loading catch nodes — **shipped on main**: maps 1–2 now roll double catch
+        weight (`EARLY_CATCH_MAPS`, `js/map.js`) and centres are guaranteed mid-map as well as
+        near the boss, so the team can be built in one early burst of input. Whether that alone
+        is enough for an unattended run is now a measurement, not a design question;
         **(c)** the easy-mode level cap (+2), which helps the starter survive but does not solve
         the numbers.
   - [ ] Note (a) and (b) compose: front-loading decides WHEN you are asked, (a) decides whether
@@ -708,10 +741,17 @@ surfacing information that's already in the data, **without changing how battles
         only when someone is damaged, `max_revive` only when someone is fainted — so the moment
         you most need one, it's still an 8% roll.
   - [ ] **Pokémon Centers are never rolled.** `pokecenter` is weight **0 on every layer** of both
-        `NODE_WEIGHTS` and `GEN2_NODE_WEIGHTS`. They exist only as two forced placements per map
-        — one mid-map, one on the last content layer (`js/map.js:169-176`). So per map the
+        `NODE_WEIGHTS` and `GEN2_NODE_WEIGHTS`. They exist only as forced placements on two
+        layers — one mid-map, one on the last content layer (`js/map.js:169-190`). So per map the
         healing is: the arrival full-heal, a mid-map centre, a pre-boss centre, and whatever
         consumables happened to drop.
+  - [x] **Those two layers now hold two Centres each, not one.** A route takes exactly one node
+        per layer, so the healing per run is unchanged — but with a single Centre column the only
+        viable line down a map was whatever threaded to it, and every other decision was
+        subordinate. Measured over 4000 generated maps: both Centres were reachable on **93.8%**
+        of maps before and **100%** after, and the best route that still takes both Centres went
+        from **3.45** catch nodes to **3.96** on maps 3+ purely from the freed-up routing. A route
+        still can't collect more than two Centres, because they live on two layers only.
   - [ ] **A shop is the better fix than drop weights.** Weighting consumables up makes healing
         more likely; a shop makes it *choosable*, which is the actual problem — you want the
         potion on the node where you're hurt, not on a lucky roll three nodes earlier. It also
@@ -723,6 +763,28 @@ surfacing information that's already in the data, **without changing how battles
   - [ ] Note the league is already covered — all five battles happen inside the boss node, so no
         map-level healing could ever reach them. That's why they got an explicit full-heal rather
         than a pacing tweak.
+
+- [x] **Maps 1–2 roll double the catch nodes.** Reported from play: runs were being lost on the
+      second gym because the first map offered essentially one other Pokémon, and a map-1 team is
+      often the wrong type answer to gym 2 — difficulty hidden behind a roll the player never got
+      to influence. `pickType` already closes over `mapIndex` (it uses it for legendaries), so
+      `w.catch *= 2` for `mapIndex < 2` (`js/map.js`). Campaign only: the Tower's map indices are
+      its own and it halves catches deliberately. From map 3 on you normally have a full team and
+      the rate reverts.
+  - [x] **Nuzlocke shares the early-map boost.** It otherwise zeroes `w.catch` entirely; it now
+        does that only from map 3 on. The coverage problem is strictly worse in a mode where a
+        loss is permanent. Note Nuzlocke lands slightly *above* Normal on maps 1–2 (5.76 vs 5.46
+        catch nodes on a best route that still heals twice), because its layer-1 pair is two
+        Catch nodes rather than Catch + Battle, so the first catch is guaranteed rather than a
+        choice against the opening fight.
+  - [x] Measured over 4000 generated maps, counting the best route that **also takes both
+        Centres** (healing isn't optional, so that's the route a player actually walks): maps 1–2
+        went **3.45 → 5.46** catch nodes in Normal and **1.00 → 5.76** in Nuzlocke. These are
+        ceilings, not typical routes — a real route also wants trainers, items and tutors — so
+        treat the ratio as the signal, not the absolute.
+  - [ ] **Open: the layer-1 pair is still Catch + Battle in Normal.** Making both Catch on maps
+        1–2, as Nuzlocke already does, is the next lever if this still plays thin. It costs the
+        opening battle's XP, which is why it wasn't taken here.
 
 - [ ] **Bill's PC — store and retrieve Pokémon.** Today a full team makes catching destructive:
       `showSwapScreen` (`js/game.js:1620`) asks which member to replace, and the replaced one is

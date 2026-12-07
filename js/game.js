@@ -756,12 +756,6 @@ function shouldAutoBattle() {
   return state.isEndlessMode ? !!s.endlessAuto : !!s.campaignAuto;
 }
 
-// Base level gain for a wild fight. The campaign's +1 is bounded by the per-map
-// level cap; the Tower passes Infinity as its cap, so the same +1 there would be
-// unbounded against a mode with its own fixed level pacing. Keep the Tower at 0.
-function wildBaseGain() {
-  return state.isEndlessMode ? 0 : 1;
-}
 // Slower cadence for re-arming after a transient bail, so the recovery poll is
 // cheap while a battle is on screen.
 const AUTO_REARM_DELAY_MS = 1500;
@@ -769,6 +763,9 @@ const AUTO_REARM_DELAY_MS = 1500;
 // only toggles .screen elements, so the active screen can still be the map
 // while one of these covers it -- the driver must not click a node underneath.
 const AUTO_BLOCKING_OVERLAYS = [
+  // The play-session lock (playgate.js) is a deliberate gate, not a pending
+  // choice -- auto must wait it out, not play the map underneath it.
+  'playgate-lock',
   'tutorial-overlay', 'eevee-choice-overlay', 'gba-dialog-overlay',
   'item-equip-modal', 'usable-item-modal', 'move-upgrade-modal',
   'swap-trait-overlay', 'settings-modal', 'tab-takeover-overlay',
@@ -798,6 +795,7 @@ const AUTO_WAITING_SCREENS = {
 };
 
 const AUTO_OVERLAY_REASONS = {
+  'playgate-lock': 'the play-session lock is counting down',
   'eevee-choice-overlay': 'an evolution choice is waiting on you',
   'gba-dialog-overlay': 'a prompt is waiting on you',
   'move-upgrade-modal': 'a move upgrade is waiting on you',
@@ -1259,6 +1257,13 @@ function getLevelForNode(node, rnd = rng) {
   const base = Math.round(minL + t * (_ceil - minL));
   const spread = Math.max(1, Math.round((_ceil - minL) / 8));
   return Math.min(_ceil, Math.max(_mapFloor, Math.max(minL, base + Math.floor(rnd() * spread))));
+}
+
+// Base level gain for a wild fight. The campaign's +1 is bounded by the per-map
+// level cap; the Tower passes Infinity as its cap, so the same +1 there would be
+// unbounded against a mode with its own fixed level pacing. Keep the Tower at 0.
+function wildBaseGain() {
+  return state.isEndlessMode ? 0 : 1;
 }
 
 async function doBattleNode(node) {
