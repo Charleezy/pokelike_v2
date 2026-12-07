@@ -270,13 +270,38 @@ The auto-battle machinery already exists; it just isn't reachable from campaign 
       the same one that skips the prep screen, so a mid-gauntlet reload can't farm free heals.
       Losing still restarts the whole gauntlet (`retryCurrentMap` resets `eliteIndex`), so the
       league is easier but not trivial. Documented in `js/rules.js` in both surfaces.
-- [ ] **Wild battles should grant 0.5 levels.** Commit `1d832fd` deliberately set them to zero:
-      `baseGainOverride = 0` at `js/game.js:1086` (alpha mini-boss too, `js/game.js:2225`),
-      hard-skipped at `js/game.js:3208`. Current table — wild/alpha/legendary 0, trainer 2, gym
-      leader 3, rival 3, Elite 3. Half-levels need **fractional XP support** in `applyLevelGain`
-      (`js/battle.js:623`), which today works in whole levels with a catch-up bonus
-      (`js/battle.js:641-644`) and a `−1` for fainted mons (`js/battle.js:648-651`). Simplest
-      version: accumulate a fractional pool per mon and convert at 1.0.
+- [x] **Wild battles grant +1 level.** Done, and at a whole level rather than the 0.5 originally
+      sketched here — which is why it needed **no fractional XP support at all**. `applyLevelGain`
+      (`js/battle.js:622`) already works in whole levels, so the change was `baseGainOverride`
+      0 → 1 at the wild call site (`js/game.js:1098`). The `baseGainOverride === 0` hard-skip
+      (`js/game.js:3303`) now simply stops applying to wild fights.
+      The safety net is the **per-map level cap** (`getLevelCapForMap`, `js/game.js:3160` — the
+      highest level on this map's gym leader team), which is what made this safe to do after
+      earlier hesitation: a team can farm wild nodes and still never outpace the boss it is
+      walking toward.
+  - [x] **Campaign only — the Battle Tower stays at 0.** The cap is the whole safety argument,
+        and the Tower passes `Infinity` as its cap (`js/game.js:3304`), so the same +1 there
+        would be unbounded against a mode with its own fixed level pacing and persistent streak
+        progression. `wildBaseGain()` (`js/game.js:1049`) returns `state.isEndlessMode ? 0 : 1`
+        and the wild call site goes through it. The map tooltip (`js/map.js:1246`) and
+        `js/rules.js` both say which mode they mean, so neither promises XP the Tower won't pay.
+  - [x] Side effect, accepted deliberately: because wild battles no longer hit the zero-XP
+        skip, they now also earn **catch-up levels** (`js/battle.js:640-643`) and the Lucky Egg
+        roll on top of the +1. In practice catch-up rarely fires on a wild fight, since wild
+        levels are scaled to the player's own band (`js/game.js:1027`) — and when it does fire
+        it is filling exactly the entry trough it was written for. The cap bounds the total
+        either way.
+  - [x] New table — **wild 1**, trainer 2, rival 3, gym leader 3, Elite 3; legendary and alpha
+        mini-boss still 0.
+  - [ ] **Open: should alpha mini-bosses and legendaries stay at 0?** Both still pass
+        `baseGainOverride = 0` (`js/game.js:2242`, `js/game.js:2753`). The argument for leaving
+        them is that each already pays out its own reward — a held item, or the legendary itself.
+        The argument against is that an alpha is a *harder* wild encounter now granting strictly
+        less than the plain wild fight beside it, which reads backwards.
+  - [x] Documented. `js/rules.js` updated in both surfaces — `xp_rewards.wild` 0 → 1, the
+        `xp_note` and `BATTLE` node description, and both player-facing rules lines, each
+        qualified as campaign-only — plus the map node tooltip label, which still read
+        "Wild Battle — no XP" (`js/map.js:1246`) and now says that only in the Tower.
 - [ ] **Losing a battle should retry that battle after a delay.** This is net-new — the existing
       retry is *floor*-scoped and is not what's wanted. `showGameOver` (`js/game.js:3341`) routes
       to `showLevelRetryScreen` (`js/game.js:3386`) when
@@ -514,6 +539,84 @@ surfacing information that's already in the data, **without changing how battles
 - [ ] Abilities (present in the project this one was cloned from) are **not planned**. They'd
       change battle outcomes, which is the opposite of the goal here.
 
+- [ ] **The gym tooltip shows all 6 of a leader's Pokémon, but early gyms only field 3.**
+      Reported from play. `gymBuildOpts()` (`js/game.js:1103`) sets `teamSize` from
+      `state.currentMap` alone — maps 0–1 → 3, map 2 → 4, map 3 → 5, maps 4+ → 6 — and
+      `buildBossTeam` (`js/data.js:2002-2005`) trims to **the first `teamSize - 1` entries plus
+      the last one**, since the canonical tables are written ace-last. The preview
+      (`bossTeamRows`, `js/map.js:1159`, called from `getNodeLabel`'s boss branch at
+      `js/map.js:1232`) renders `leader.team` with no reference to `teamSize`, so it over-promises
+      by omission — the trainer tooltip right next to it is explicitly accurate
+      (`js/map.js:1131-1134`). So Brock on map 0 fights Geodude, Rhyhorn, Onix; Omanyte, Kabuto
+      and Graveler are shown and never appear.
+  - [ ] **The subset is deterministic — no `rng()` reaches it.** The trim `return` fires before
+        every rng line in `buildBossTeam`; the shuffle at `js/data.js:2010` is only reachable
+        when a declared team is *smaller* than `teamSize`, which never happens for gyms (all six
+        tables declare exactly 6 — `GYM_LEADERS` 240, `JOHTO_` 442, `HOENN_` 582, `SINNOH_` 1546,
+        `UNOVA_` 1709, `ELITE_4` 331). So the preview can mark the real fighters from the array
+        index alone, with no pre-rolling and no change to build order.
+  - [ ] Mark by index, **not by level**. The rule is "first N-1 plus last"; it only looks like
+        "highest level" because the tables are ordered that way. Brawly (21/21/22/23/23/23) and
+        Roxanne (8/8/9/9/10/10) have level ties a highest-level rule would get wrong.
+  - [ ] `bossTeamRows` is shared with the league tooltip, so the marking needs a per-call opt-in:
+        `doEliteGauntlet` (`js/game.js:1370`) passes no `teamSize`, so the Elite Four always
+        fields all 6, and rival/villain nodes (`js/game.js:1255-1280`) never call `buildBossTeam`
+        at all. Neither should be marked.
+  - [ ] `.tt-poke-row` is a plain flex row with no `position:relative` (`css/style.css:882-894`),
+        and there is no per-entry badge class to reuse — closest precedents are the dim
+        treatments `.party-entry--dis` (4280) and `.ach-card.locked .ach-sprite` (2245). Whatever
+        is added needs a matching `#map-node-tooltip.docked` rule (`css/style.css:4500-4505`) or
+        it renders at hover size on mobile.
+  - [ ] Already documented correctly in `js/rules.js:140-145` ("Early gyms field a subset
+        (3/4/5 members, always keeping the ace; full 6 from map 4)"), so only the preview is out
+        of step — no rules copy needs changing, just this README's tooltip entries
+        (`README.md:375-389`, `454-462`), which don't mention the subset.
+- [ ] **The gym tooltip prints raw declared levels, which are wrong in Tot runs.** Found next to
+      the above. `getNodeLabel` calls `bossTeamRows(leader.team)` with `showLevels` defaulting
+      true (`js/map.js:1234`), but in `state.bothGens` runs `runGymBattle` passes
+      `aceTarget = bothGensMapAceLevel(state.currentMap)` (`js/game.js:1150`), which rescales
+      every level inside `buildBossTeam` (`js/data.js:1996-1999`). The league tooltip already
+      guards exactly this by passing `!isTot` as `showLevels` (`js/map.js:1213`); the gym tooltip
+      doesn't. Either apply the same guard or compute the shifted levels for display.
+
+
+- [ ] **Gentleman and Ace Trainer never show their roster in the node tooltip.** Reported from
+      play. They render `Ace Trainer / +2 Levels — Various Pokemon` with no Pokémon rows, while
+      every other trainer class previews its exact team. Not a crash and not a stale comment —
+      `trainerNodeLabel` (`js/map.js:1141-1145`) deliberately falls back to a specialty blurb
+      when `planTrainerTeam` returns null, and `TRAINER_SPECIALTIES` (`js/map.js:341`, `346`)
+      has nothing better than `'Various Pokemon'` for these two.
+  - [ ] **The cause is a missing species pool, not a missing type.** No trainer class has a
+        `type` field at all. `TRAINER_BATTLE_CONFIG` (`js/game.js:2463-2572`) gives each class
+        `pool` / `gen2Pool` / `gen3Pool`, and `aceTrainer` (`js/game.js:2559`) and `oldGuy`
+        = Gentleman (`js/game.js:2568`) are the only two with `pool: null`. They are also the
+        only two missing from `ARCHETYPE_TYPES` (`js/game.js:2437-2442`), which is what Gens 4–5
+        use. So `planTrainerTeam` bails at `js/game.js:2626` and the tooltip has nothing to draw.
+  - [ ] **It only bites in some runs.** Gen 2 and Gen 3 populate `gen2Pool` / `gen3Pool` for both
+        classes, so they preview fine there. It's Gen 1, Gens 4–5 and Tot (`'all'`) that fall
+        through. Also note `js/map.js:79` blocks `aceTrainer` past `mapIndex >= 6`.
+  - [ ] ⚠ **The reason it was left this way: these two roll their team at battle time off the
+        main `rng()` stream.** `doTrainerNode`'s no-plan branch (`js/game.js:2676-2687`) calls
+        `getCatchChoices`, whose shuffle (`js/data.js:1476-1479`) draws `rng()` once per pool
+        entry — a **pool-size-dependent** number of draws, so it can't even be offset by a fixed
+        amount — plus a bare `getLevelForNode(node)` at `js/game.js:2669`. Pre-rolling these at
+        hover time would therefore shift the run's seed. By contrast the pooled classes are
+        already free: `planTrainerTeam` builds its own `seededRng(nodeSeed(node))`
+        (`js/game.js:2617`) that never touches `rng()`, and caches to `node.trainerPlan`
+        (`js/game.js:2651`), which `saveRun` persists. Their preview is **exact**, not an
+        approximation — tooltip and battle read the same cached plan.
+  - [ ] Three ways out, cheapest first: **(a)** give the two classes explicit `pool` arrays and
+        `ARCHETYPE_TYPES` entries, so the existing node-seeded path just works — the pattern the
+        other 13 classes already follow, and no seed change; **(b)** derive their ids from the
+        loaded BST bucket via `nodeRng`, which also means `doTrainerNode` must stop calling
+        `getCatchChoices` on that branch or the stream gets double-charged; **(c)** leave
+        generation alone and just say "roster unknown until the fight" instead of
+        "Various Pokemon". (a) is the one that actually answers the request.
+  - [ ] Note the precedent: `README.md:393-399` already records that adding the pooled preview
+        preserved the rng stream but *did* change which rosters appear, and calls that
+        unavoidable for any version of this feature. (a) would do the same for these two.
+
+
 ### Bigger features
 
 - [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream
@@ -629,6 +732,16 @@ surfacing information that's already in the data, **without changing how battles
       It was **9 sites, not the 5 an earlier truncated grep suggested**: the definition in
       `js/data.js` plus 8 call sites in `js/game.js`. A full scan of `js/`, `css/` and
       `index.html` for the Cyrillic and Greek blocks now reports zero homoglyphs anywhere.
+
+- [ ] **The enemy AI double-switches after a KO.** Reported from play: when the opponent's
+      active Pokémon faints, the AI sends in a replacement and then — with no player action in
+      between — switches again. It doesn't read as a bluff, so most likely the forced
+      KO-replacement pick and the voluntary start-of-turn switch heuristic both fire on the same
+      turn. Fix either end: make the replacement pick the right Pokémon the first time, or
+      suppress the voluntary switch on the turn immediately after a forced replacement.
+      Unverified in code — start from the enemy replacement path and the AI switch decision in
+      `js/battle.js`. Worth fixing before idle auto-play ships: a wasted enemy turn the player
+      didn't cause reads as a bug when you're only watching.
 
 ## Disclaimer
 

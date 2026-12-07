@@ -1240,7 +1240,11 @@ function getNodeLabel(node) {
     (state.gen2Mode || (typeof getRunGen === 'function' && ['3', '4', '5'].includes(getRunGen())));
   const labels = {
     [NODE_TYPES.START]:      'Start',
-    [NODE_TYPES.BATTLE]:     'Wild Battle — no XP',
+    // The +1 is campaign-only (wildBaseGain in game.js keeps the Tower at 0),
+    // so the tooltip has to say so too or it promises XP the Tower won't pay.
+    [NODE_TYPES.BATTLE]:     (typeof state !== 'undefined' && state.isEndlessMode)
+                               ? 'Wild Battle — no XP'
+                               : 'Wild Battle — +1 level',
     [NODE_TYPES.CATCH]:      'Catch Pokemon',
     [NODE_TYPES.ITEM]:       'Item',
     [NODE_TYPES.QUESTION]:   'Random Event',
