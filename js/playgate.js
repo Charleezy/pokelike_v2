@@ -14,9 +14,10 @@
 //   ?play=5              5 min play, 5 min lockout (lock defaults to play)
 // Console:
 //   PLAYGATE.status()    current numbers
+//   PLAYGATE.arm()       start the clock without fighting a trainer
 //   PLAYGATE.unlock()    end the lockout now
 //   PLAYGATE.lock()      start a lockout now
-//   PLAYGATE.reset()     full budget, no lockout
+//   PLAYGATE.reset()     full budget, disarmed, no lockout
 //   PLAYGATE.off()       disable for this tab
 (function () {
   'use strict';
@@ -26,6 +27,11 @@
   const SAVE_EVERY_MS = 2000;
   const WARN_MS = 60000; // pill turns red inside the last minute
   const IDLE_MS = 60000; // no input for this long and the budget pauses
+
+  // The clock doesn't start until you're actually into the game: one trainer,
+  // rival or gym/Elite battle. Everything before that — title, name, mode,
+  // starter, wild encounters, shopping — is free.
+  const ARM_ON = ['doTrainerNode', 'doSilverNode', 'doBossNode'];
 
   const q = new URLSearchParams(location.search);
   function minutesParam(name, dflt) {
@@ -41,6 +47,7 @@
   let lastTick = Date.now();
   let lastSave = 0;
   let lastInput = 0;         // epoch ms of the last real interaction
+  let armed = false;         // has a trainer/rival/gym battle happened this load?
   let enabled = true;
   let timer = null;
 
@@ -77,8 +84,49 @@
   // (name, mode, starter) runs on top of #title-screen, so "not the title
   // screen" would have skipped the first minute of every run.
   function isPlaying() {
+    if (!armed) return false;
     if (document.visibilityState !== 'visible') return false;
     return Date.now() - lastInput < IDLE_MS;
+  }
+
+  function arm() {
+    if (armed) return;
+    armed = true;
+    lastInput = Date.now(); // you just finished a battle, you're clearly here
+    render();
+  }
+
+  // Wrap the node handlers game.js declares. They're top-level functions in a
+  // classic script, so they're properties of window and the call sites resolve
+  // through it — which means the spike can arm itself without a single edit to
+  // game.js, and still deletes in one file.
+  //
+  // Arming is per page load, not persisted: every time you sit down you get the
+  // run-up free. The cost is that reloading mid-run disarms the clock until the
+  // next trainer battle. Persisting `armed` in the save closes that, one line.
+  function hookArming() {
+    ARM_ON.forEach(name => {
+      const orig = window[name];
+      if (typeof orig !== 'function') return;
+      window[name] = function (...args) {
+        let out;
+        try {
+          out = orig.apply(this, args);
+        } catch (e) {
+          arm();
+          throw e;
+        }
+        // These are async; arm when the battle actually ends, not when it starts.
+        if (out && typeof out.then === 'function') {
+          return out.then(
+            v => { arm(); return v; },
+            e => { arm(); throw e; }
+          );
+        }
+        arm();
+        return out;
+      };
+    });
   }
 
   function startLock() {
@@ -180,8 +228,10 @@
     }
     overlay.classList.remove('on');
     pill.style.display = 'block';
-    pill.classList.toggle('warn', remaining <= WARN_MS);
-    pill.innerHTML = `${isPlaying() ? '▶' : '⏸'} ${fmt(remaining)}<span class="pg-tag">then ${fmt(LOCK_MS)} locked</span>`;
+    pill.classList.toggle('warn', armed && remaining <= WARN_MS);
+    pill.innerHTML = armed
+      ? `${isPlaying() ? '▶' : '⏸'} ${fmt(remaining)}<span class="pg-tag">then ${fmt(LOCK_MS)} locked</span>`
+      : `◇ ${fmt(remaining)}<span class="pg-tag">starts at your first battle</span>`;
   }
 
   // ---- loop
@@ -207,6 +257,7 @@
   function init() {
     load();
     buildDom();
+    hookArming();
     lastTick = Date.now();
     timer = setInterval(tick, TICK_MS);
     // A long background stretch shouldn't be billed to the budget, and leaving
@@ -219,7 +270,7 @@
   window.PLAYGATE = {
     status() {
       return {
-        playMs: PLAY_MS, lockMs: LOCK_MS, enabled,
+        playMs: PLAY_MS, lockMs: LOCK_MS, enabled, armed,
         remaining: fmt(remaining),
         locked: isLocked(),
         lockRemaining: isLocked() ? fmt(lockedUntil - Date.now()) : null,
@@ -227,9 +278,10 @@
         idleFor: lastInput ? Math.round((Date.now() - lastInput) / 1000) + 's' : 'never touched'
       };
     },
-    lock() { startLock(); render(); },
+    arm: () => arm(),
+    lock() { arm(); startLock(); render(); },
     unlock() { endLock(); render(); },
-    reset() { remaining = PLAY_MS; lockedUntil = 0; save(); render(); },
+    reset() { remaining = PLAY_MS; lockedUntil = 0; armed = false; save(); render(); },
     off() { enabled = false; render(); },
     on() { enabled = true; lastTick = Date.now(); render(); }
   };

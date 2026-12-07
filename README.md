@@ -56,6 +56,12 @@ Self-imposed friction, in the same spirit as the habit-gate side of the project:
 **5 minutes of play, then the game locks for an equal 5 minutes** behind a full-screen
 countdown. When it expires the budget refills and play resumes.
 
+- **The clock doesn't start until your first trainer, rival or gym battle ends.** Title screen,
+  naming, mode, starter, the map, wild encounters and shopping are all free — the budget only
+  starts once you're properly into the run. The pill shows `◇ starts at your first battle`
+  until then.
+- Arming is per page load, not saved. Every time you sit down you get the run-up free; the
+  flip side is that reloading mid-run disarms the clock until the next trainer battle.
 - A pill top-right shows the budget left and what the lockout will cost. It goes red in the
   last minute, and shows `⏸` when the clock is paused.
 - The budget only ticks while the tab is **in front** and you've touched something in the last
@@ -65,10 +71,12 @@ countdown. When it expires the budget refills and play resumes.
 - Tune it per page load: `?play=5&lock=5`, in minutes. `lock` defaults to whatever `play` is,
   which is what makes the delay "equal". `?play=0.5&lock=0.5` gives a 30s/30s loop for
   feel-testing.
-- Console escape hatches: `PLAYGATE.status()`, `.unlock()`, `.lock()`, `.reset()`, `.off()`.
+- Console escape hatches: `PLAYGATE.status()`, `.arm()` (start the clock without fighting a
+  trainer), `.unlock()`, `.lock()`, `.reset()`, `.off()`.
 
 It is one file (`js/playgate.js`) plus one word in the `index.html` script loader, and it
-touches no game state. Deleting both removes it completely.
+touches no game state — it arms itself by wrapping the node handlers `game.js` already puts on
+`window`, rather than by editing them. Deleting both removes it completely.
 
 ## Companion mode roadmap (planned, not built)
 
