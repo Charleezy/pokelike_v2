@@ -3,3 +3,7 @@
 *.log
 .serena/
 .claude_current_server.pid
+
+# Code extracted from the live pokelike.xyz bundle for reference only.
+# Upstream carries no license, so this must not be committed.
+_extracted/
