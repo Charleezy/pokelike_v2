@@ -71,7 +71,7 @@ the equal version.
   until then.
 - Arming is per page load, not saved. Every time you sit down you get the run-up free; the
   flip side is that reloading mid-run disarms the clock until the next trainer battle.
-- A pill top-right shows the budget left and what the lockout will cost. It goes red in the
+- A pill top-right (left of the map header's Pokédex/Achievements/Settings icons, so it never covers them) shows the budget left and what the lockout will cost. It goes red in the
   last minute, and shows `⏸` when the clock is paused or the lock is waiting on a trainer battle.
 - The budget only ticks while the tab is **in front** and you've touched something in the last
   60s — idling or reading doesn't burn it.

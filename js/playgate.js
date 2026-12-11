@@ -229,6 +229,23 @@
     });
   }
 
+  // The map header keeps its Pokédex / Achievements / Settings icons in the
+  // top-right corner. Sit just left of the leftmost visible one so the pill
+  // never covers them; on screens without them, use the corner. Read from the
+  // DOM each render, so playgate still needs no hook into ui.js.
+  const PILL_GAP = 8;
+  function placePill() {
+    let right = 10;
+    const icons = document.querySelectorAll('.screen.active .btn-icon-sm');
+    let left = Infinity;
+    icons.forEach(b => {
+      const r = b.getBoundingClientRect();
+      if (r.width > 0 && r.top < 60) left = Math.min(left, r.left);
+    });
+    if (left !== Infinity) right = Math.max(10, Math.round(window.innerWidth - left + PILL_GAP));
+    pill.style.right = right + 'px';
+  }
+
   function render() {
     if (!pill) return;
     if (!enabled) {
@@ -244,6 +261,7 @@
     }
     overlay.classList.remove('on');
     pill.style.display = 'block';
+    placePill();
     pill.classList.toggle('warn', armed && remaining <= WARN_MS);
     pill.innerHTML = isDue()
       ? `⏸ 0:00<span class="pg-tag">locks ${fmt(LOCK_MS)} after next trainer</span>`
