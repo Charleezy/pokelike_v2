@@ -4529,23 +4529,23 @@ body.dark-mode .region-card { filter: brightness(0.93); }
 .hit-banner {
   position: fixed;
   white-space: nowrap;
-  padding: 7px 18px 7px 16px;
+  padding: 14px 36px 14px 32px;
   border-radius: 999px;
   font-family: var(--font-ui);
   font-weight: 900;
   font-style: italic;
-  font-size: 15px;
+  font-size: 30px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-  border: 2px solid rgba(255, 255, 255, 0.55);
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  border: 4px solid rgba(255, 255, 255, 0.55);
   overflow: hidden;
   pointer-events: none;
   z-index: 480;
   opacity: 0;
   transform: translateX(-50%) skewX(-8deg) rotate(-2deg) scale(0.3);
-  animation: hit-banner-pop 1.45s cubic-bezier(0.2, 0.95, 0.3, 1.18) forwards;
+  animation: hit-banner-pop 2.9s cubic-bezier(0.2, 0.95, 0.3, 1.18) forwards;
 }
 /* Shine sweep across the pill */
 .hit-banner::after {
@@ -4557,7 +4557,7 @@ body.dark-mode .region-card { filter: brightness(0.93); }
   height: 160%;
   background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.65), transparent);
   transform: skewX(-20deg);
-  animation: hit-banner-shine 1.45s ease-out forwards;
+  animation: hit-banner-shine 2.9s ease-out forwards;
 }
 .hit-banner--crit {
   background: linear-gradient(135deg, #ffe066, #ffb200 55%, #e07800);
@@ -4579,23 +4579,25 @@ body.dark-mode .region-card { filter: brightness(0.93); }
 }
 @keyframes hit-banner-pop {
   0%   { opacity: 0; transform: translateX(-50%) skewX(-8deg) rotate(-6deg) scale(0.3) translateY(14px); }
-  13%  { opacity: 1; transform: translateX(-50%) skewX(-8deg) rotate(1.5deg) scale(1.22) translateY(0); }
-  24%  { transform: translateX(-50%) skewX(-8deg) rotate(-2deg) scale(1); }
-  76%  { opacity: 1; transform: translateX(-50%) skewX(-8deg) rotate(-2deg) scale(1) translateY(-3px); }
+  6.5% { opacity: 1; transform: translateX(-50%) skewX(-8deg) rotate(1.5deg) scale(1.22) translateY(0); }
+  12%  { transform: translateX(-50%) skewX(-8deg) rotate(-2deg) scale(1); }
+  88%  { opacity: 1; transform: translateX(-50%) skewX(-8deg) rotate(-2deg) scale(1) translateY(-3px); }
   100% { opacity: 0; transform: translateX(-50%) skewX(-8deg) rotate(-2deg) scale(1.05) translateY(-22px); }
 }
 @keyframes hit-banner-shine {
-  0%, 18% { left: -60%; }
-  55%, 100% { left: 130%; }
+  0%, 9% { left: -60%; }
+  27.5%, 100% { left: 130%; }
 }
 @media (max-width: 640px) {
-  .hit-banner { font-size: 12px; padding: 5px 13px; border-width: 1.5px; }
+  .hit-banner { font-size: 24px; padding: 10px 26px; border-width: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hit-banner { animation: hit-banner-fade 1.2s ease-out forwards; }
+  /* Full size, no pop: the base rule's transform starts at scale(0.3) for the
+     pop-in, so it must be reset here or the banner stays a third of its size. */
+  .hit-banner { animation: hit-banner-fade 2.4s ease-out forwards; transform: translateX(-50%); }
   .hit-banner::after { animation: none; display: none; }
   @keyframes hit-banner-fade {
-    0% { opacity: 0; } 10% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; }
+    0% { opacity: 0; } 5% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; }
   }
 }
 
