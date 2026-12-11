@@ -711,15 +711,11 @@ surfacing information that's already in the data, **without changing how battles
   - [ ] Catch is the motivating case — you want the gym-leader roster and your own team side by
         side while picking. The gym tooltip already renders that roster via `bossTeamRows`.
 
-- [ ] **Trades are fully random — offer a choice of 2.** `doTradeNode` currently promises
-      "a random Pokémon 3 levels higher" and delivers exactly that: you pick which of yours to
-      give up, but what you get back is a roll. Picking the trade-in but not the trade-out is the
-      half of the decision that doesn't matter.
-  - [ ] Offering two candidates makes it a real decision without making it strictly better —
-        it's the same shape as the catch screen, which already presents three choices and has the
-        card UI, keyboard bindings (`Digit1-3`) and reroll affordance to copy.
-  - [ ] Keep the +3 level rule. Roll both candidates from the same node-keyed seeded stream the
-        trainer preview uses (`planTrainerTeam` / `nodeSeed`), so a reload can't reroll the offer.
+- [x] **Trades offer a choice.** `doTradeNode` now rolls three named offers once per node
+      (persisted in `state.savedTrade`, so a reload can't reroll them), you pick one, then pick
+      who to give. The +3 level rule (+5 with Master Haggler) is unchanged.
+  - [ ] Follow-up: trade-only offers — trade evolutions (Gengar, Alakazam, Machamp…) or a
+        pre-evolution holding an Eviolite as a deliberate trap.
 
 - [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream
       game is reportedly a 200–400 run grind for a single regional win. That is not the goal
