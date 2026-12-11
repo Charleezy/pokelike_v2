@@ -56,6 +56,10 @@ Self-imposed friction, in the same spirit as the habit-gate side of the project:
 **5 minutes of play, then the game locks for 90 seconds** behind a full-screen countdown. When
 it expires the budget refills and play resumes.
 
+The lock never lands mid-decision: when the budget hits 0:00 the lock is only *due*, and it
+starts when your next trainer, rival or gym battle ends. The pill shows
+`⏸ 0:00 locks 1:30 after next trainer` while you play out the stretch until then.
+
 It started as an equal 5-on, 5-off, which was the original premise. Five minutes of staring at
 a countdown turned out to be long enough that you close the tab instead of waiting, which
 defeats the point — the lockout has to interrupt you, not end the session. `?lock=5` restores
@@ -68,7 +72,7 @@ the equal version.
 - Arming is per page load, not saved. Every time you sit down you get the run-up free; the
   flip side is that reloading mid-run disarms the clock until the next trainer battle.
 - A pill top-right shows the budget left and what the lockout will cost. It goes red in the
-  last minute, and shows `⏸` when the clock is paused.
+  last minute, and shows `⏸` when the clock is paused or the lock is waiting on a trainer battle.
 - The budget only ticks while the tab is **in front** and you've touched something in the last
   60s — idling or reading doesn't burn it.
 - The lockout is **wall-clock**: closing the tab, reloading, or clearing the run doesn't dodge

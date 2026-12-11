@@ -1,8 +1,9 @@
 // playgate.js — SPIKE / THROWAWAY.
 //
-// Self-imposed friction: you get a play budget of 5 minutes, and when it runs
-// out the game locks for 90 seconds with a countdown on screen. Then it unlocks
-// and the budget refills. The clock doesn't start until your first trainer,
+// Self-imposed friction: you get a play budget of 5 minutes. When it runs out
+// the lock is *due*, and it lands when your next trainer, rival or gym battle
+// ends — never mid-battle or mid-pick. The game then locks for 90 seconds with
+// a countdown on screen, unlocks, and the budget refills. The clock doesn't start until your first trainer,
 // rival or gym battle ends, so none of the run-up costs you anything.
 //
 // Deliberately self-contained so it can be deleted in one `rm` + one line of
@@ -32,7 +33,8 @@
 
   // The clock doesn't start until you're actually into the game: one trainer,
   // rival or gym/Elite battle. Everything before that — title, name, mode,
-  // starter, wild encounters, shopping — is free.
+  // starter, wild encounters, shopping — is free. The end of these same
+  // battles is also where a due lockout lands.
   const ARM_ON = ['doTrainerNode', 'doSilverNode', 'doBossNode'];
 
   const q = new URLSearchParams(location.search);
@@ -84,6 +86,8 @@
   // ---- state
 
   const isLocked = () => lockedUntil > Date.now();
+  // Budget spent, waiting for the next trainer battle to end.
+  const isDue = () => !lockedUntil && remaining <= 0;
 
   // Budget burns only while you're actually at it: tab in front, and some input
   // in the last IDLE_MS. Screen id is deliberately not used — the whole intro
@@ -93,6 +97,12 @@
     if (!armed) return false;
     if (document.visibilityState !== 'visible') return false;
     return Date.now() - lastInput < IDLE_MS;
+  }
+
+  // Called when a trainer/rival/gym battle ends.
+  function onTrainerBattleEnd() {
+    arm();
+    if (enabled && isDue()) { startLock(); render(); }
   }
 
   function arm() {
@@ -119,17 +129,17 @@
         try {
           out = orig.apply(this, args);
         } catch (e) {
-          arm();
+          onTrainerBattleEnd();
           throw e;
         }
         // These are async; arm when the battle actually ends, not when it starts.
         if (out && typeof out.then === 'function') {
           return out.then(
-            v => { arm(); return v; },
-            e => { arm(); throw e; }
+            v => { onTrainerBattleEnd(); return v; },
+            e => { onTrainerBattleEnd(); throw e; }
           );
         }
-        arm();
+        onTrainerBattleEnd();
         return out;
       };
     });
@@ -235,7 +245,9 @@
     overlay.classList.remove('on');
     pill.style.display = 'block';
     pill.classList.toggle('warn', armed && remaining <= WARN_MS);
-    pill.innerHTML = armed
+    pill.innerHTML = isDue()
+      ? `⏸ 0:00<span class="pg-tag">locks ${fmt(LOCK_MS)} after next trainer</span>`
+      : armed
       ? `${isPlaying() ? '▶' : '⏸'} ${fmt(remaining)}<span class="pg-tag">then ${fmt(LOCK_MS)} locked</span>`
       : `◇ ${fmt(remaining)}<span class="pg-tag">starts at your first battle</span>`;
   }
@@ -251,10 +263,10 @@
 
     if (lockedUntil) {
       if (now >= lockedUntil) endLock();
-    } else if (isPlaying()) {
-      remaining -= dt;
-      if (remaining <= 0) startLock();
-      else if (now - lastSave >= SAVE_EVERY_MS) save();
+    } else if (remaining > 0 && isPlaying()) {
+      remaining = Math.max(0, remaining - dt);
+      // At 0 the lock is due; onTrainerBattleEnd() starts it.
+      if (remaining === 0 || now - lastSave >= SAVE_EVERY_MS) save();
     }
 
     render();
@@ -279,6 +291,7 @@
         playMs: PLAY_MS, lockMs: LOCK_MS, enabled, armed,
         remaining: fmt(remaining),
         locked: isLocked(),
+        lockDue: isDue(),
         lockRemaining: isLocked() ? fmt(lockedUntil - Date.now()) : null,
         counting: isPlaying(),
         idleFor: lastInput ? Math.round((Date.now() - lastInput) / 1000) + 's' : 'never touched'
