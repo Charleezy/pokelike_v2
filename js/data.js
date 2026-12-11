@@ -2057,6 +2057,15 @@ function getTrainerImgHtml(trainerName) {
     onerror="this.src='sprites/trainers/youngster.png';this.onerror=null">`;
 }
 
+// Species that evolve by trading in the main series (with or without a held item).
+// Trade nodes offer these at 2x weight — see rollTradeOffers() in game.js.
+const TRADE_EVO_IDS = new Set([
+  61, 64, 67, 75, 79, 93, 95, 112, 117, 123, 125, 126, 137,  // Gen 1 lines
+  233, 356, 366,                                             // Porygon2, Dusclops, Clamperl
+  525, 533, 588, 616,                                        // Boldore, Gurdurr, Karrablast, Shelmet
+]);
+const TRADE_EVO_OFFER_WEIGHT = 2;
+
 // All evolutions across supported gens — stone/trade/friendship converted to sensible levels
 const EVOLUTIONS = {
   // Starters

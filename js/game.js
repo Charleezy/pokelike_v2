@@ -2899,75 +2899,166 @@ function doMoveTutorNode(node) {
 }
 
 // ---- Trade Node ----
+// Three concrete offers are rolled once per node (species + shiny flag) and
+// persisted in state.savedTrade, so a reload shows the same three. The player
+// picks an offer, then picks which team member to give; the offer arrives
+// TRADE_LEVEL_BONUS levels above the Pokémon given (Master Haggler: +5).
+
+function tradeLevelBonus() { return hasPerk('trader') ? 5 : 3; }
+
+async function rollTradeOffers() {
+  const { maxGenId, minGenId } = getCatchGenRange();
+  // Ask for a wide slice of the map's bucket so the weighting below has room to act.
+  const pool = await getCatchChoices(getEncounterMapIndex(), 30, maxGenId, !state.isEndlessMode, minGenId);
+  const teamIds = new Set(state.team.map(p => p.speciesId));
+  const seen = new Set();
+  const fresh = [], dupes = [];
+  for (const sp of pool) {
+    const id = sp.id ?? sp.speciesId;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    (teamIds.has(id) ? dupes : fresh).push(sp);
+  }
+  // Weighted draw without replacement: trade evolvers (Haunter, Kadabra, …)
+  // count TRADE_EVO_OFFER_WEIGHT times. Species already on the team are only
+  // used if the bucket runs dry.
+  const weightOf = sp => TRADE_EVO_IDS.has(sp.id ?? sp.speciesId) ? TRADE_EVO_OFFER_WEIGHT : 1;
+  const picked = [];
+  const remaining = [...fresh];
+  while (picked.length < 3 && remaining.length > 0) {
+    const total = remaining.reduce((t, sp) => t + weightOf(sp), 0);
+    let r = rng() * total;
+    let i = 0;
+    while (i < remaining.length - 1 && (r -= weightOf(remaining[i])) >= 0) i++;
+    picked.push(remaining.splice(i, 1)[0]);
+  }
+  for (const sp of dupes) { if (picked.length >= 3) break; picked.push(sp); }
+  return picked.map(species => ({ species, isShiny: rng() < shinyRollOdds() }));
+}
 
 async function doTradeNode(node) {
   showScreen('trade-screen');
-  document.getElementById('trade-desc').textContent = "Trade one of your Pokémon for a random Pokémon 3 levels higher.";
-
+  const descEl = document.getElementById('trade-desc');
+  const offersEl = document.getElementById('trade-offers');
   const listEl = document.getElementById('trade-team-list');
-  listEl.innerHTML = '';
+  const skipBtn = document.getElementById('btn-skip-trade');
+  const bonus = tradeLevelBonus();
 
-  for (let i = 0; i < state.team.length; i++) {
-    const mine = state.team[i];
-    const typeBadges = (mine.types || []).map(t =>
-      `<span class="type-badge type-${t.toLowerCase()}">${t}</span>`
-    ).join('');
-
-    const li = document.createElement('li');
-    li.className = 'trade-member-row';
-    li.innerHTML = `
-      <img class="trade-member-sprite" src="${mine.spriteUrl || ''}" alt="${mine.name}" loading="lazy">
-      <div class="trade-member-info">
-        <div class="trade-member-name">${mine.nickname || mine.name}</div>
-        <div class="trade-member-level">Lv ${mine.level}</div>
-        <div class="trade-member-types">${typeBadges}</div>
-      </div>
-      <div class="trade-member-arrow">→</div>
-    `;
-
-    const idx = i;
-    const doTrade = async () => {
-      let pool = await getCatchChoices(getEncounterMapIndex(), 3, getCatchGenRange().maxGenId, !state.isEndlessMode, getCatchGenRange().minGenId);
-      // Never offer the same species back. The bucket has dozens of options,
-      // so this filter essentially never empties; fall back if it somehow does.
-      const filtered = pool.filter(sp => (sp.id ?? sp.speciesId) !== mine.speciesId);
-      const choices = filtered.length > 0 ? filtered : pool;
-      const species = choices[Math.floor(rng() * choices.length)];
-      if (!species) { advanceFromNode(state.map, node.id); showMapScreen(); return; }
-      const offerLevel = Math.min(100, mine.level + (hasPerk('trader') ? 5 : 3));
-      const offer = createInstance(species, offerLevel, rng() < shinyRollOdds(), Math.max(getMoveTierForMap(state.currentMap), mine.moveTier ?? 0));
-      const released = state.team[idx];
-      if (released.heldItem) state.items.push(released.heldItem);
-      loadBuffsIntoPokemon(offer);
-      state.team.splice(idx, 1, offer);
-      const normalUrl = `sprites/pokemon/${offer.speciesId}.png`;
-      markPokedexCaught(offer.speciesId, offer.name, offer.types, normalUrl);
-      if (offer.isShiny) markShinyDexCaught(offer.speciesId, offer.name, offer.types, offer.spriteUrl);
-      checkDexAchievements();
-      advanceFromNode(state.map, node.id);
-
-      // Show full-screen reveal
-      const offerCaught = _isDexCaught(getPokedex()[offer.speciesId]);
-      const offerHofBadge = hofHasEvoLine(offer.speciesId);
-      showScreen('shiny-screen');
-      document.getElementById('shiny-content').innerHTML = `
-        <div class="shiny-title">You received ${offer.name}!</div>
-        <div style="color:var(--text-dim);font-size:10px;margin-bottom:8px;">
-          ${released.nickname || released.name} was sent to the trainer.</div>
-        ${renderPokemonCard(offer, false, false, offerCaught, offerHofBadge)}
-        <button id="btn-trade-continue" class="btn-primary" style="margin-top:12px;">Continue</button>
-      `;
-      document.getElementById('btn-trade-continue').onclick = () => showMapScreen();
-    };
-
-    li.addEventListener('click', doTrade);
-    listEl.appendChild(li);
+  let offers;
+  if (state.savedTrade?.nodeId === node.id && Array.isArray(state.savedTrade.offers)) {
+    offers = state.savedTrade.offers;
+  } else {
+    offersEl.innerHTML = '<div class="loading">Finding trainers…</div>';
+    listEl.innerHTML = '';
+    offers = await rollTradeOffers();
+    state.savedTrade = { nodeId: node.id, offers };
+    saveRun();
   }
 
-  document.getElementById('btn-skip-trade').onclick = () => {
+  const finish = () => {
+    state.savedTrade = null;
     advanceFromNode(state.map, node.id);
-    showMapScreen();
   };
+
+  if (offers.length === 0) { finish(); showMapScreen(); return; }
+
+  const moveTierFor = mine => Math.max(getMoveTierForMap(state.currentMap), mine?.moveTier ?? 0);
+  const buildOffer = (o, level, mine) => {
+    const inst = createInstance(o.species, Math.min(100, level), o.isShiny, moveTierFor(mine));
+    loadBuffsIntoPokemon(inst);
+    return inst;
+  };
+
+  // Step 1 — pick one of the three offers.
+  const showOffers = () => {
+    descEl.textContent = `Pick the Pokémon you want. It arrives ${bonus} levels above the one you give.`;
+    listEl.innerHTML = '';
+    offersEl.innerHTML = '';
+    offersEl.style.display = '';
+    skipBtn.textContent = 'Decline';
+    skipBtn.onclick = () => { finish(); showMapScreen(); };
+
+    // Preview at the level it would arrive if you gave your highest-level member.
+    const lead = state.team.reduce((a, b) => (b.level > a.level ? b : a), state.team[0]);
+    offers.forEach(o => {
+      const preview = buildOffer(o, (lead?.level ?? 5) + bonus, lead);
+      const caught = preview.isShiny
+        ? !!(getShinyDex()[preview.speciesId])
+        : _isDexCaught(getPokedex()[preview.speciesId]);
+      const wrapper = document.createElement('div');
+      wrapper.innerHTML = renderPokemonCard(preview, true, false, caught, hofHasEvoLine(preview.speciesId));
+      const card = wrapper.querySelector('.poke-card');
+      card.style.cursor = 'pointer';
+      const pick = () => showGivers(o);
+      card.addEventListener('click', pick);
+      card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      const wrap = document.createElement('div');
+      wrap.className = 'poke-choice-wrap';
+      wrap.appendChild(card);
+      offersEl.appendChild(wrap);
+    });
+  };
+
+  // Step 2 — pick which team member to give for the chosen offer.
+  const showGivers = (o) => {
+    descEl.textContent = `Who do you give for ${o.species.name}${o.isShiny ? ' ★' : ''}?`;
+    offersEl.innerHTML = '';
+    offersEl.style.display = 'none';
+    listEl.innerHTML = '';
+    skipBtn.textContent = 'Back';
+    skipBtn.onclick = showOffers;
+
+    state.team.forEach((mine, idx) => {
+      const typeBadges = (mine.types || []).map(t =>
+        `<span class="type-badge type-${t.toLowerCase()}">${t}</span>`
+      ).join('');
+      const recvLevel = Math.min(100, mine.level + bonus);
+      const li = document.createElement('li');
+      li.className = 'trade-member-row';
+      li.innerHTML = `
+        <img class="trade-member-sprite" src="${mine.spriteUrl || ''}" alt="${mine.name}" loading="lazy">
+        <div class="trade-member-info">
+          <div class="trade-member-name">${mine.nickname || mine.name}</div>
+          <div class="trade-member-level">Lv ${mine.level}</div>
+          <div class="trade-member-types">${typeBadges}</div>
+        </div>
+        <div class="trade-member-arrow">→</div>
+        <div class="trade-member-info trade-member-recv">
+          <div class="trade-member-name">${o.species.name}${o.isShiny ? ' ★' : ''}</div>
+          <div class="trade-member-level">Lv ${recvLevel}</div>
+        </div>
+        <img class="trade-member-sprite" src="${(o.isShiny ? o.species.shinySpriteUrl : o.species.spriteUrl) || `sprites/pokemon/${o.isShiny ? 'shiny/' : ''}${o.species.id ?? o.species.speciesId}.png`}" alt="${o.species.name}" loading="lazy">
+      `;
+      li.addEventListener('click', () => doTrade(o, idx));
+      listEl.appendChild(li);
+    });
+  };
+
+  const doTrade = (o, idx) => {
+    const released = state.team[idx];
+    const offer = buildOffer(o, released.level + bonus, released);
+    if (released.heldItem) state.items.push(released.heldItem);
+    state.team.splice(idx, 1, offer);
+    const normalUrl = `sprites/pokemon/${offer.speciesId}.png`;
+    markPokedexCaught(offer.speciesId, offer.name, offer.types, normalUrl);
+    if (offer.isShiny) markShinyDexCaught(offer.speciesId, offer.name, offer.types, offer.spriteUrl);
+    checkDexAchievements();
+    finish();
+
+    const offerCaught = _isDexCaught(getPokedex()[offer.speciesId]);
+    const offerHofBadge = hofHasEvoLine(offer.speciesId);
+    showScreen('shiny-screen');
+    document.getElementById('shiny-content').innerHTML = `
+      <div class="shiny-title">You received ${offer.name}!</div>
+      <div style="color:var(--text-dim);font-size:10px;margin-bottom:8px;">
+        ${released.nickname || released.name} was sent to the trainer.</div>
+      ${renderPokemonCard(offer, false, false, offerCaught, offerHofBadge)}
+      <button id="btn-trade-continue" class="btn-primary" style="margin-top:12px;">Continue</button>
+    `;
+    document.getElementById('btn-trade-continue').onclick = () => showMapScreen();
+  };
+
+  showOffers();
 }
 
 async function doShinyNode(node) {
@@ -4360,6 +4451,22 @@ document.addEventListener('keydown', e => {
     } else {
       slot.querySelector('.poke-card')?.click();
     }
+    return;
+  }
+
+  if (activeScreen === 'trade-screen' && !e.shiftKey) {
+    // Step 1: 1-3 picks an offer. Step 2: 1-6 picks who to give.
+    const offersEl = document.getElementById('trade-offers');
+    const onOffers = offersEl && offersEl.children.length > 0;
+    const keys = onOffers ? ['Digit1', 'Digit2', 'Digit3'] : ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
+    const idx = keys.indexOf(e.code);
+    if (idx === -1) return;
+    const slot = onOffers
+      ? offersEl.children[idx]?.querySelector('.poke-card')
+      : document.getElementById('trade-team-list')?.children[idx];
+    if (!slot) return;
+    e.preventDefault();
+    slot.click();
     return;
   }
 

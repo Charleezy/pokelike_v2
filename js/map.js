@@ -1292,7 +1292,7 @@ function getNodeLabel(node) {
     [NODE_TYPES.TRAINER]:    trainerNodeLabel(node, isGen2Mode),
     [NODE_TYPES.LEGENDARY]:  'Legendary Pokemon',
     [NODE_TYPES.MOVE_TUTOR]: 'Move Tutor',
-    [NODE_TYPES.TRADE]:      'Trade — swap a Pokémon for one 3 levels higher',
+    [NODE_TYPES.TRADE]:      'Trade — pick 1 of 3 offered Pokémon, it arrives 3 levels above the one you give',
     [NODE_TYPES.SILVER]:     getSilverHoverLabel(),
   };
   return labels[node.type] || node.type;
