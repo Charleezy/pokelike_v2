@@ -714,8 +714,9 @@ surfacing information that's already in the data, **without changing how battles
 - [x] **Trades offer a choice.** `doTradeNode` now rolls three named offers once per node
       (persisted in `state.savedTrade`, so a reload can't reroll them), you pick one, then pick
       who to give. The +3 level rule (+5 with Master Haggler) is unchanged.
-  - [ ] Follow-up: trade-only offers — trade evolutions (Gengar, Alakazam, Machamp…) or a
-        pre-evolution holding an Eviolite as a deliberate trap.
+  - [x] Species that evolve by trading (`TRADE_EVO_IDS` in data.js) are drawn at 2x weight
+        (`TRADE_EVO_OFFER_WEIGHT`). Measured per offer slot, Gen 1: ~10%→16% on map 1,
+        ~27%→44% on maps 2–3, ~6%→11% on map 6.
 
 - [ ] **Shops — and healing scarcity generally.** Design intent worth recording: the upstream
       game is reportedly a 200–400 run grind for a single regional win. That is not the goal

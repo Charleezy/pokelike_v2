@@ -2908,7 +2908,8 @@ function tradeLevelBonus() { return hasPerk('trader') ? 5 : 3; }
 
 async function rollTradeOffers() {
   const { maxGenId, minGenId } = getCatchGenRange();
-  const pool = await getCatchChoices(getEncounterMapIndex(), 9, maxGenId, !state.isEndlessMode, minGenId);
+  // Ask for a wide slice of the map's bucket so the weighting below has room to act.
+  const pool = await getCatchChoices(getEncounterMapIndex(), 30, maxGenId, !state.isEndlessMode, minGenId);
   const teamIds = new Set(state.team.map(p => p.speciesId));
   const seen = new Set();
   const fresh = [], dupes = [];
@@ -2918,8 +2919,21 @@ async function rollTradeOffers() {
     seen.add(id);
     (teamIds.has(id) ? dupes : fresh).push(sp);
   }
-  // Never offer a species already on the team unless the bucket runs dry.
-  return [...fresh, ...dupes].slice(0, 3).map(species => ({ species, isShiny: rng() < shinyRollOdds() }));
+  // Weighted draw without replacement: trade evolvers (Haunter, Kadabra, …)
+  // count TRADE_EVO_OFFER_WEIGHT times. Species already on the team are only
+  // used if the bucket runs dry.
+  const weightOf = sp => TRADE_EVO_IDS.has(sp.id ?? sp.speciesId) ? TRADE_EVO_OFFER_WEIGHT : 1;
+  const picked = [];
+  const remaining = [...fresh];
+  while (picked.length < 3 && remaining.length > 0) {
+    const total = remaining.reduce((t, sp) => t + weightOf(sp), 0);
+    let r = rng() * total;
+    let i = 0;
+    while (i < remaining.length - 1 && (r -= weightOf(remaining[i])) >= 0) i++;
+    picked.push(remaining.splice(i, 1)[0]);
+  }
+  for (const sp of dupes) { if (picked.length >= 3) break; picked.push(sp); }
+  return picked.map(species => ({ species, isShiny: rng() < shinyRollOdds() }));
 }
 
 async function doTradeNode(node) {

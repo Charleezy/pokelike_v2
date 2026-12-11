@@ -94,7 +94,7 @@ const POKELIKE_RULES = {
       POKECENTER: "Fully heal your team. Two rows are guaranteed to hold Centers — one in the middle, one near the end — and each of those rows holds two of them, so healing is reachable from either branch. A route still takes one node per row, so it is two heals per map.",
       LEGENDARY: "Legendary Pokémon encounter.",
       MOVE_TUTOR: "Upgrade the power tier of EVERY move the chosen Pokémon knows (a dual-type learns both). At least 2 Move Tutor nodes are guaranteed per map.",
-      TRADE: "Three named Pokémon are offered; pick one, then pick which of yours to give. It arrives 3 levels above the Pokémon given (+5 with Master Haggler). Offers are fixed per node.",
+      TRADE: "Three named Pokémon are offered; pick one, then pick which of yours to give. It arrives 3 levels above the Pokémon given (+5 with Master Haggler). Offers are fixed per node; Pokémon that evolve by trading (Haunter, Kadabra, Machoke, Graveler, …) are twice as likely to be offered.",
       SILVER: "Rival battle — Silver in Gen II, a Team Aqua/Magma ambush in Gen III. +3 levels, full heal after, Nuzlocke-exempt.",
     },
   },
@@ -246,7 +246,7 @@ const _GUIDE_SECTIONS = [
           Each sits on two columns of its row, so you can reach one whichever branch you took — but
           since a route takes one node per row, it is still only two heals.</li>
       <li><b>♪ Move Tutor</b> — upgrade the power tier of every move one Pokémon knows (at least 2 per map, guaranteed) ·
-      <b>⇄ Trade</b> — pick 1 of 3 offered Pokémon; it arrives 3 levels above the one you give</li>
+      <b>⇄ Trade</b> — pick 1 of 3 offered Pokémon; it arrives 3 levels above the one you give. Trade evolvers (Haunter, Kadabra…) show up twice as often</li>
       <li><b>⚝ Legendary</b> — beat it to recruit it (maps 6+)</li>
       <li><b>Rival</b> — Silver in Johto, Team Aqua/Magma in Hoenn, Team Galactic in Sinnoh,
       Team Plasma in Unova (maps 2/4/6/8): double XP for the whole
