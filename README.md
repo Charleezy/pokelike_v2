@@ -569,7 +569,7 @@ surfacing information that's already in the data, **without changing how battles
   - [ ] Gen 1 runs use era-accurate stats with a **unified Special**, so there is no separate
         Sp.Def to read and the score falls back to `special` (as `getEffectiveStat` does). The
         same species therefore scores differently per generation - correct, but worth knowing.
-  - [ ] It reads the instance's `baseStats`, so it includes the Gen II shiny +20% but not the
+  - [ ] It reads the instance's `baseStats`, so it includes the campaign shiny +20% but not the
         permanent star buffs (which are applied later, at `getEffectiveStat` time).
   - [ ] The speed weighting strongly favours fast glass cannons - Gengar outscores Rayquaza.
         That is inherent to the formula, not a bug, but it means the number rates sweepers above
@@ -806,19 +806,11 @@ surfacing information that's already in the data, **without changing how battles
 
 ### Known bugs & cleanups
 
-- [ ] **Shiny Pokémon get +20% to every base stat, but only in Gen 2 runs.** `createInstance`
-      (`js/data.js:1521-1523`) multiplies every base stat by 1.2 when the Pokémon is shiny and
-      `state.gen2Mode` is set. It's applied at creation, so it's baked into max HP too, and it
-      applies to any shiny created during the run, not just the starter. Two problems:
-  - [ ] **The gating is almost certainly unintended.** `gen2Mode = gen === '2'` exactly
-        (`js/game.js:332`), so gens 1, 3, 4, 5 and Tot get nothing. Gens 3–5 were added after
-        this code, and nothing suggests the asymmetry was revisited. Decide: extend it to every
-        gen, or drop it so shinies stay cosmetic in the campaign. Note `gen2Mode` is also the
-        legacy save-compat flag, so keying a balance effect off it is fragile regardless —
-        if it stays, it should read `getRunGen()`.
-  - [x] **Documented.** `js/rules.js` now describes it in both surfaces — `stats_model` in the
-        spec and the Team & XP guide section — including that it is Gen II only. If the gating
-        above changes, that wording has to change with it.
+- [x] **Shiny +20% to every base stat now applies in every campaign gen.** Done. It was gated on
+      `gen2Mode`, so only Gen 2 runs got it, and evolving or Mega Evolving silently replaced the
+      boosted stats with plain ones. `withShinyBoost` (`js/data.js`) is now the single rule, used by
+      `createInstance`, both evolution paths and `applyMegaForm`. The Battle Tower is excluded:
+      shinies already count double toward trait tiers there.
 - [ ] **`state.starterWasShiny` is dead.** Written at `js/game.js:639`, read nowhere. Either
       wire it up or delete it.
 
