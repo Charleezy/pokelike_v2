@@ -3449,22 +3449,26 @@ function spawnHitBanners(targetEl, { crit, typeEff }) {
   if (!banners.length) return;
 
   const rect = targetEl.getBoundingClientRect();
-  const stackH = 38;
+  const stackH = 76;
   // Above the card by default; below it when that would leave the viewport.
   const above = rect.top - 10 - banners.length * stackH > 8;
-  const cx = Math.max(95, Math.min(window.innerWidth - 95, rect.left + rect.width / 2));
+  const wantX = rect.left + rect.width / 2;
 
   banners.forEach(([kind, text], i) => {
     const b = document.createElement('div');
     b.className = `hit-banner hit-banner--${kind}`;
     b.textContent = text;
-    b.style.left = cx + 'px';
-    b.style.top = (above
-      ? rect.top - 14 - (banners.length - 1 - i) * stackH
-      : rect.bottom + 10 + i * stackH) + 'px';
     b.style.animationDelay = (i * 110) + 'ms';
     document.body.appendChild(b);
-    setTimeout(() => b.remove(), 1700 + i * 110);
+    // Measured after insertion: the stack ends above the card (or starts
+    // below it) rather than hanging its first pill over the sprite.
+    b.style.top = (above
+      ? rect.top - 10 - b.offsetHeight - (banners.length - 1 - i) * stackH
+      : rect.bottom + 10 + i * stackH) + 'px';
+    // Keep the whole pill on screen (it's centred on `left` via translateX(-50%)).
+    const half = b.offsetWidth / 2 + 8;
+    b.style.left = Math.max(half, Math.min(window.innerWidth - half, wantX)) + 'px';
+    setTimeout(() => b.remove(), 3400 + i * 110);
   });
 }
 
