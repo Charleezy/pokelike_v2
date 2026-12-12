@@ -274,7 +274,8 @@ const _GUIDE_SECTIONS = [
       <li><b>Stat stages</b> (from Tower traits, Loaded Dice, Adrenaline Orb…) are <b>+30% per stage</b> and
       run to <b>±10</b>, not the ±6 of the main games — so +1 is ×1.3 (not ×1.5) and the extremes are ×4
       and ×¼. They cover speed too, so they change who moves first, they reset when the battle ends, and
-      <b>crits do not ignore them</b>.</li>
+      <b>crits do not ignore them</b>. Active stages show as badges beside the Pokémon in battle (green
+      raised, red lowered).</li>
     </ul>` },
   { id: 'team', icon: '📈', title: 'Team & XP', html: `
     <ul>
