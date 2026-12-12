@@ -1119,6 +1119,12 @@ const POKEMON_FORM_SPRITE_IDS = {
   'kyurem-black': 10022, 'kyurem-white': 10023,
 };
 
+// Forms whose types differ from the base species (sync lookup for tooltips)
+const POKEMON_FORM_TYPES = {
+  'shaymin-sky': ['Grass', 'Flying'],
+  'charizard-mega-x': ['Fire', 'Dragon'],
+};
+
 // 'deoxys-attack' → 'Deoxys (Attack)'
 function formatFormName(apiName) {
   const parts = apiName.split('-');

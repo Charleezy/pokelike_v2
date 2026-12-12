@@ -311,6 +311,22 @@ function seededRng(seed) {
   };
 }
 
+// A Tower trainer's roster for the previews. Levels use the same formula as
+// doEndlessBossNode (game.js), so the preview matches the fight.
+function towerBossTeam(trainer) {
+  return (trainer.speciesIds || []).map((spriteId, i) => {
+    const id = trainer.fetchIds?.[i] ?? spriteId; // may be a form slug
+    const isForm = typeof id === 'string';
+    const baseId = isForm ? POKEMON_FORM_SLUGS[id] : id;
+    return {
+      speciesId: spriteId,
+      name: isForm ? formatFormName(id) : getSpeciesName(id),
+      types: POKEMON_FORM_TYPES[id] || getSpeciesTypes(baseId),
+      level: trainer.level + (trainer.levelOffsets?.[i] ?? i),
+    };
+  });
+}
+
 function rollRegion(stageNum, regionNum) {
   // Stage 1 (and future fixed stages) use hand-crafted teams
   const fixedRegionSpecs = FIXED_STAGE_REGIONS[stageNum]?.[regionNum - 1];

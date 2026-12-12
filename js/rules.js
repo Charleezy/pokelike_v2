@@ -232,7 +232,7 @@ const _GUIDE_SECTIONS = [
       run — or <b>NUZLOCKE</b> — hardcore, any Pokémon that faints is lost forever (rival battles excepted).</li>
       <li>Normal journeys also choose a wipe rule: <b>RETRY THE AREA</b> (a full-team faint lets you restart
       the current map) or <b>BLACK OUT</b> (a wipe ends the run, no retries).</li>
-      <li><b>Battle Tower</b> — a separate endless auto-battle gauntlet.</li>
+      <li><b>Battle Tower</b> — a separate battle gauntlet built around type traits. Hover a boss (long-press on touch) to see its team.</li>
       <li>You start with 1 Pokémon; your allowed team size grows as you earn badges.</li>
     </ul>` },
   { id: 'map', icon: '🗺️', title: 'The map', html: `

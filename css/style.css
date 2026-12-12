@@ -893,22 +893,30 @@ h1, h2, .pixel-font {
 #map-node-tooltip.visible { opacity: 1; }
 /* Flipped under the cursor when there isn't room above it. */
 #map-node-tooltip.below { transform: translate(-50%, 12px); }
+/* Same roster card, shown beside the Tower's region panel rows. */
+#boss-team-tip {
+  position: fixed; display: none; pointer-events: none; z-index: 9999;
+  width: max-content; max-width: 250px; padding: 8px 12px;
+  background: #0e0b06; border: 2px solid #c8b070;
+  box-shadow: 0 0 0 1px #000, 3px 3px 0 0 #000;
+  font-family: 'Press Start 2P', monospace; font-size: 8px; line-height: 1.9;
+}
 /* Structured node tooltip content (trainers / gym leaders) */
-#map-node-tooltip .tt-title { font-weight: bold; font-size: 10px; color: #ffd76b; margin-bottom: 5px; line-height: 1.5; }
-#map-node-tooltip .tt-sub { font-size: 9px; color: #d8d4c8; line-height: 1.7; }
-#map-node-tooltip .tt-team { display: flex; flex-direction: column; gap: 3px; }
-#map-node-tooltip .tt-poke-row { display: flex; align-items: center; gap: 6px; }
-#map-node-tooltip .tt-poke-sprite { width: 30px; height: 30px; image-rendering: pixelated; flex-shrink: 0; }
-#map-node-tooltip .tt-poke-name { flex: 1; font-size: 9px; color: #f0ece0; line-height: 1.3; }
-#map-node-tooltip .tt-poke-item { flex-shrink: 0; line-height: 0; }
-#map-node-tooltip .tt-poke-lv { font-size: 9px; color: #ffd76b; flex-shrink: 0; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-title { font-weight: bold; font-size: 10px; color: #ffd76b; margin-bottom: 5px; line-height: 1.5; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-sub { font-size: 9px; color: #d8d4c8; line-height: 1.7; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-team { display: flex; flex-direction: column; gap: 3px; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-row { display: flex; align-items: center; gap: 6px; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-sprite { width: 30px; height: 30px; image-rendering: pixelated; flex-shrink: 0; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-name { flex: 1; font-size: 9px; color: #f0ece0; line-height: 1.3; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-item { flex-shrink: 0; line-height: 0; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-lv { font-size: 9px; color: #ffd76b; flex-shrink: 0; }
 /* Name stacked over its type chips. .tt-poke-name carries flex:1 for the old
    single-row layout, which would stretch it vertically in this column — hence
    the flex:none override. */
-#map-node-tooltip .tt-poke-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-#map-node-tooltip .tt-poke-info .tt-poke-name { flex: none; }
-#map-node-tooltip .tt-poke-types { display: flex; gap: 2px; }
-#map-node-tooltip .tt-poke-types .type-badge { font-size: 6px; padding: 1px 3px; letter-spacing: 0; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-info .tt-poke-name { flex: none; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-types { display: flex; gap: 2px; }
+:is(#map-node-tooltip, #boss-team-tip) .tt-poke-types .type-badge { font-size: 6px; padding: 1px 3px; letter-spacing: 0; }
 
 /* ---- Tutorial overlay ---- */
 #tutorial-overlay {
