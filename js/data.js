@@ -991,8 +991,6 @@ function getPokemonLocations(speciesId, bst) {
   };
 }
 
-// PokeAPI cache helpers
-const CACHE_KEY_SPECIES = 'pkrl_species_list';
 
 // Bundled static pokedex — populated once at boot from data/pokedex.json.
 // Keyed by numeric id. Avoids per-pokemon PokeAPI fetches for the 649 covered species.
@@ -1086,21 +1084,6 @@ function getCached(key) {
 
 function setCached(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
-}
-
-async function fetchSpeciesList() {
-  const cached = getCached(CACHE_KEY_SPECIES);
-  if (cached) return cached;
-  try {
-    const r = await fetch('https://pokeapi.co/api/v2/pokemon?limit=2000');
-    const d = await r.json();
-    const list = d.results.map((p, i) => ({ name: p.name, id: i + 1 }));
-    setCached(CACHE_KEY_SPECIES, list);
-    return list;
-  } catch (e) {
-    console.warn('PokeAPI unavailable, using fallback data');
-    return null;
-  }
 }
 
 // Form slug → national dex ID (used for speciesId / evolution tracking)
@@ -1244,15 +1227,6 @@ function buildEvoChain(speciesId) {
   }
 
   return { baseId, chain: buildNode(baseId) };
-}
-
-let _speciesPool = null;
-let _poolByMap = {};
-
-async function getSpeciesPool() {
-  if (_speciesPool) return _speciesPool;
-  _speciesPool = await fetchSpeciesList();
-  return _speciesPool;
 }
 
 // Legendary Pokemon (Gen 1-5) — excluded from wild/catch pools, available only via Legendary node
@@ -1449,7 +1423,6 @@ async function getCatchChoices(mapIndex, count = 3, maxGenId = 151, excludeStart
     ? GEN_RUN_CONFIG[runGen].bstRanges()
     : isGen3 ? GEN3_MAP_BST_RANGES : isGen2 ? GEN2_MAP_BST_RANGES : MAP_BST_RANGES;
   const range   = ranges[Math.min(mapIndex, ranges.length - 1)];
-  const pool    = await getSpeciesPool();
 
   // Gens 2-5 widen higher tiers with the next-lower tier; the Battle Tower widens
   // every tier (see getBstBucket) so no bucket is starved by the level curve.
