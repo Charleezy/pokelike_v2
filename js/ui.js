@@ -3557,8 +3557,9 @@ function showBattleHitMessage(text) {
 
 // Battle opening: send-outs, Loaded Dice and start-of-fight traits. The engine has
 // already applied all of it, so final badges/HP land synchronously and the effects
-// play on top without blocking the command bar. Benched cards get no popups.
-function playBattleOpening(events, pTeam, eTeam, hpTrack) {
+// play on top without blocking. Benched cards get no popups. Callers sync their own
+// HP tracking from the 'effect' events.
+function playBattleOpening(events) {
   const popupCount = new Map();
   const popup = (el, show) => {
     if (!el.classList.contains('active-pokemon')) return;
@@ -3587,10 +3588,8 @@ function playBattleOpening(events, pTeam, eTeam, hpTrack) {
         setTimeout(() => p.remove(), 800);
       });
     } else if (ev.type === 'effect') {
-      const track = hpTrack[ev.side];
-      const max = (ev.side === 'player' ? pTeam : eTeam)[ev.idx].maxHp;
-      animateHpBar(el, track[ev.idx], ev.hpAfter, max);
-      track[ev.idx] = ev.hpAfter;
+      // Normal trait: current and max HP grow together, so the bar never dips.
+      animateHpBarFull(el, ev.hpAfter - ev.hpChange, ev.newMaxHp - ev.hpChange, ev.hpAfter, ev.newMaxHp);
     }
   }
 }
@@ -3604,6 +3603,22 @@ async function animateInteractiveEvents(events, pTeam, eTeam, hpTrack) {
   const maxFor = (side, idx) => (side === 'player' ? pTeam : eTeam)[idx]?.maxHp || 1;
 
   for (const ev of events) {
+    // Team-wide traits also hit the bench, which isn't on screen: apply the result
+    // without spending animation time on it.
+    if (['stat_change', 'effect', 'trait_trigger'].includes(ev.type)) {
+      const el = elFor(ev.side, ev.idx);
+      if (el && !el.classList.contains('active-pokemon')) {
+        if (ev.type === 'stat_change') {
+          el._stages = { ...el._stages, [ev.stat]: ev.newStage };
+          updateBattleStages(el, el._stages);
+        } else if (ev.type === 'effect') {
+          animateHpBar(el, ev.hpAfter, ev.hpAfter, maxFor(ev.side, ev.idx), 1);
+          hpTrack[ev.side][ev.idx] = ev.hpAfter;
+        }
+        continue;
+      }
+    }
+
     if (ev.type === 'send_out') {
       const sideId = ev.side === 'player' ? 'player-side' : 'enemy-side';
       document.querySelectorAll(`#${sideId} .battle-pokemon`).forEach(el => el.classList.remove('active-pokemon'));
@@ -3839,7 +3854,7 @@ async function animateBattleVisually(detailedLog, pTeamInit, eTeamInit) {
   const animGen = runGeneration;
   renderBattleField(pTeamInit, eTeamInit);
 
-  // Track live HP and stat stages during animation
+  // Track live HP during animation
   const logEl = null; // combat log removed
   const pHp = pTeamInit.map(p => ({ current: p.currentHp, max: p.maxHp }));
   const eHp = eTeamInit.map(p => ({
@@ -3854,9 +3869,6 @@ async function animateBattleVisually(detailedLog, pTeamInit, eTeamInit) {
     if (hpAfter <= 0) return 0; // sim says fainted; don't let the boost revive it
     return Math.min(pHp[idx].max, hpAfter + pBoost[idx]);
   };
-  const emptyStages = () => ({ atk: 0, def: 0, speed: 0, special: 0, spdef: 0 });
-  const pStages = pTeamInit.map(emptyStages);
-  const eStages = eTeamInit.map(emptyStages);
   let lastAttack = null; // for replaying animation on Electric second hit
 
   function addLogEntry(msg, cls = '') {
@@ -3872,7 +3884,25 @@ async function animateBattleVisually(detailedLog, pTeamInit, eTeamInit) {
     return new Promise(r => setTimeout(r, ms / battleSpeedMultiplier));
   }
 
+  // Opening: everything up to round 1 plays at once instead of one by one.
+  const OPENING_TRAITS = ['Fire', 'Ground', 'Fairy', 'Normal']; // onStartFight in endless.js
   let i = 0;
+  while (i < detailedLog.length) {
+    const ev = detailedLog[i];
+    const opening = ev.type === 'trait_trigger' ? OPENING_TRAITS.includes(ev.traitType)
+      : ev.type === 'effect' ? !!ev.newMaxHp
+      : ev.type === 'send_out' || ev.type === 'stat_change';
+    if (!opening) break;
+    if (ev.type === 'effect') {
+      const hp = (ev.side === 'player' ? pHp : eHp)[ev.idx];
+      hp.current = ev.hpAfter;
+      hp.max = ev.newMaxHp;
+    }
+    i++;
+  }
+  playBattleOpening(detailedLog.slice(0, i));
+  await sleep(600); // long enough to see the send-outs
+
   while (i < detailedLog.length) {
     // Run was reset mid-battle — stop animating immediately.
     if (animGen !== runGeneration) return;
@@ -4076,13 +4106,14 @@ async function animateBattleVisually(detailedLog, pTeamInit, eTeamInit) {
       if (event.newMaxHp) teamHp[event.idx].max = event.newMaxHp;
       const adjAfter = event.side === 'player' ? adjPlayerHp(event.idx, event.hpAfter) : event.hpAfter;
 
-      if (el) {
-        await animateHpBar(el, prev, adjAfter, teamHp[event.idx].max);
-      }
       teamHp[event.idx].current = adjAfter;
-
       addLogEntry(event.reason, 'log-item');
-      await sleep(100);
+      if (el && !el.classList.contains('active-pokemon')) {
+        animateHpBar(el, adjAfter, adjAfter, teamHp[event.idx].max, 1); // benched: not on screen
+      } else {
+        if (el) await animateHpBar(el, prev, adjAfter, teamHp[event.idx].max);
+        await sleep(100);
+      }
 
     } else if (event.type === 'overtime_start') {
       const existingBanner = document.getElementById('overtime-banner');
@@ -4142,13 +4173,10 @@ async function animateBattleVisually(detailedLog, pTeamInit, eTeamInit) {
     } else if (event.type === 'stat_change') {
       const sideId = event.side === 'player' ? 'player-side' : 'enemy-side';
       const el = document.querySelector(`#${sideId} .battle-pokemon[data-idx="${event.idx}"]`);
-      const stagesArr = event.side === 'player' ? pStages : eStages;
-      if (stagesArr[event.idx]) {
-        stagesArr[event.idx][event.stat] = event.newStage;
-      }
       if (el) {
         animateStatChange(el, event.stat, event.change); // fire and forget
-        updateBattleStages(el, stagesArr[event.idx] ?? {});
+        el._stages = { ...el._stages, [event.stat]: event.newStage };
+        updateBattleStages(el, el._stages);
       }
 
     } else if (event.type === 'status_apply') {
