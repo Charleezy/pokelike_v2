@@ -33,7 +33,7 @@ Then open http://127.0.0.1:8000/ in your browser.
   - `game.js` — main loop and state
   - `rules.js` — human-readable rules + machine-readable LLM spec
   - `cloud-save.js` — cloud save (optional, points to save.pokelike.xyz)
-  - `playgate.js` — **spike**: play budget + equal lockout timer (see below)
+  - `playgate.js` — **spike**: play budget + lockout timer, both adjustable in Settings (see below)
 - `ui/`, `sprites/` — local images (backgrounds, buttons, etc.)
 
 See `AGENTS.md` for the architecture in detail (load order is load-bearing).
@@ -54,10 +54,13 @@ cache). For example, battle values in `js/battle.js` or Pokémon data in `js/dat
 
 Self-imposed friction, in the same spirit as the habit-gate side of the project: you get
 **5 minutes of play, then the game locks for 90 seconds** behind a full-screen countdown. When
-it expires the budget refills and play resumes.
+it expires the budget refills and play resumes. Change either duration under **⚙️ Settings →
+Play Timer**: focus 1–240 minutes, lockout 5–3600 seconds. Changes apply immediately and persist
+in this browser (`poke_playgate_prefs`); time already played still counts, so changing the focus
+length doesn't refill the budget.
 
 The lock never lands mid-decision: when the budget hits 0:00 the lock is only *due*, and it
-starts when your next trainer, rival or gym battle ends. The pill shows
+starts when your next trainer, rival or gym battle ends. The pill shows (at the default lockout)
 `⏸ 0:00 locks 1:30 after next trainer` while you play out the stretch until then.
 
 It started as an equal 5-on, 5-off, which was the original premise. Five minutes of staring at
@@ -77,14 +80,15 @@ the equal version.
   60s — idling or reading doesn't burn it.
 - The lockout is **wall-clock**: closing the tab, reloading, or clearing the run doesn't dodge
   it. (Clearing `localStorage` does — it's a spike, not a prison.)
-- Tune it per page load: `?play=5&lock=1.5`, in minutes — those are also the defaults.
+- Override Settings for one page load: `?play=5&lock=1.5`, both in minutes.
   `?play=0.5&lock=0.5` gives a 30s/30s loop for feel-testing.
 - Console escape hatches: `PLAYGATE.status()`, `.arm()` (start the clock without fighting a
   trainer), `.unlock()`, `.lock()`, `.reset()`, `.off()`.
 
 It is one file (`js/playgate.js`) plus one word in the `index.html` script loader, and it
 touches no game state — it arms itself by wrapping the node handlers `game.js` already puts on
-`window`, rather than by editing them. Deleting both removes it completely.
+`window`, rather than by editing them. Deleting both removes it completely; the optional
+`PLAYGATE?.mountSettings` call in `openSettingsModal()` (`js/ui.js`) then does nothing and can go too.
 
 ## Companion mode roadmap (planned, not built)
 
