@@ -4724,3 +4724,50 @@ body.dark-mode .region-card { filter: brightness(0.93); }
 @media (prefers-reduced-motion: reduce) {
   .gba-dialog-next { animation: none; }
 }
+
+/* Campaign auto-play toggle (map header + map actions). */
+.btn-campaign-auto {
+  font-family: inherit;
+  font-size: 9px;
+  letter-spacing: 1px;
+  padding: 5px 8px;
+  border: 2px solid #4a4a6a;
+  border-radius: 4px;
+  background: #2a2a3e;
+  color: #8a8aa0;
+  cursor: pointer;
+  line-height: 1;
+}
+.btn-campaign-auto.on {
+  border-color: #6fd36f;
+  background: #1d3a1d;
+  color: #9af09a;
+}
+body.dark-mode .btn-campaign-auto { background: #1b1b28; border-color: #3a3a52; }
+body.dark-mode .btn-campaign-auto.on { background: #16301a; border-color: #5cba5c; color: #8ee08e; }
+
+/* Auto-play status. Body-appended and fixed, so it survives showScreen(). */
+#auto-status {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 9000;
+  font-family: inherit;
+  font-size: 9px;
+  letter-spacing: 1px;
+  padding: 7px 12px;
+  border: 2px solid #6fd36f;
+  border-radius: 5px;
+  background: rgba(20, 45, 20, 0.94);
+  color: #9af09a;
+  pointer-events: none;
+  max-width: 92vw;
+  text-align: center;
+}
+#auto-status.paused {
+  border-color: #e0b341;
+  background: rgba(55, 42, 12, 0.96);
+  color: #ffdc84;
+}
+@media (max-width: 600px) { #auto-status { font-size: 8px; padding: 6px 9px; } }

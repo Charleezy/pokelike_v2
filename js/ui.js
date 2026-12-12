@@ -3718,9 +3718,62 @@ async function animateInteractiveEvents(events, pTeam, eTeam, hpTrack) {
 
 // Show the command bar and resolve with the player's chosen action:
 //   { type:'attack', move } | { type:'switch', idx }
-function awaitPlayerAction(pTeam, pIdx, enemyActive) {
+// Auto-play status, as a body-appended fixed element rather than anything
+// inside #map-screen. Most stops happen on a screen that REPLACES the map --
+// the perk draft, the evolution prompt, and the catch / item / swap / trade
+// screens -- and showScreen() only toggles .screen elements, so an indicator
+// in the map header would be invisible for exactly the stops that need
+// explaining. Same trick #item-equip-modal and #gba-dialog-overlay already use.
+// First param is `mode`, NOT `state`: `state` is the game's mutable global and
+// everything here shares one scope, so a parameter of that name would shadow it.
+function setAutoStatus(mode, reason) {
+  let el = document.getElementById('auto-status');
+  if (mode === 'off') { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'auto-status';
+    document.body.appendChild(el);
+  }
+  el.classList.toggle('paused', mode === 'paused');
+  el.textContent = mode === 'paused'
+    ? 'AUTO PAUSED — ' + (reason || 'waiting on you')
+    : 'AUTO ▶ playing';
+}
+
+function clearAutoStatus() { setAutoStatus('off', null); }
+
+// The campaign auto-play toggle, mirrored in the map header (mobile) and the
+// map actions cluster (desktop). Both read the same `campaignAuto` setting, so
+// flipping either one updates the other. The stop-reason indicator is a
+// SEPARATE element -- these clusters live inside #map-screen and are gone
+// during most of the stops that need explaining.
+function renderAutoToggles() {
+  const on = !!getSettings().campaignAuto;
+  document.querySelectorAll('.btn-campaign-auto').forEach(b => {
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.title = on ? 'Auto-play: on' : 'Auto-play: off';
+  });
+}
+
+// Shared by the header buttons and the Settings checkbox, so both actually
+// start and stop the driver instead of only repainting the control.
+function applyCampaignAutoChange(on) {
+  renderAutoToggles();
+  if (on) { if (typeof armAutoStep === 'function') armAutoStep(); }
+  else clearAutoStatus();
+}
+
+function toggleCampaignAuto() {
+  const s = getSettings();
+  s.campaignAuto = !s.campaignAuto;
+  saveSettings(s);
+  applyCampaignAutoChange(s.campaignAuto);
+}
+
+function awaitPlayerAction(pTeam, pIdx, enemyActive, switchedLast = false) {
   return new Promise(resolve => {
-    if (_battleAuto) { resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive)); return; }
+    if (_battleAuto) { resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive, switchedLast)); return; }
     const cmd = document.getElementById('battle-command');
     const moveWrap = document.getElementById('battle-move-buttons');
     const moves = getMovesForPokemon(pTeam[pIdx]);
@@ -3750,7 +3803,10 @@ function awaitPlayerAction(pTeam, pIdx, enemyActive) {
       if (idx === null) return; // cancelled — leave the command bar up
       cleanup(); resolve({ type: 'switch', idx });
     };
-    document.getElementById('btn-battle-auto').onclick = () => { _battleAuto = true; cleanup(); resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive)); };
+    // Pass the REAL flag: if the player switched manually last turn, handing over
+    // to the AI must still respect the one-turn cooldown, or it switches again
+    // immediately -- the same double-switch, on the player's own team.
+    document.getElementById('btn-battle-auto').onclick = () => { _battleAuto = true; cleanup(); resolve(aiPlayerAction(pTeam[pIdx], pTeam, pIdx, enemyActive, switchedLast)); };
   });
 }
 
@@ -4841,6 +4897,8 @@ function openSettingsModal() {
         </div>
         <div class="settings-section-title">Display</div>
         ${row('Dark Mode', 'darkMode')}
+        <div class="settings-section-title">Auto-Play</div>
+        ${row('Play the campaign for me', 'campaignAuto')}
         <div class="settings-section-title">Auto-Skip</div>
         ${row('Regular Trainers', 'autoSkipBattles', s.autoSkipAllBattles)}
         ${row('All Fights', 'autoSkipAllBattles')}
@@ -4853,6 +4911,8 @@ function openSettingsModal() {
         s2[cb.dataset.key] = cb.checked;
         saveSettings(s2);
         applyDarkMode();
+        if (cb.dataset.key === 'campaignAuto') applyCampaignAutoChange(s2.campaignAuto);
+        else renderAutoToggles();
         render();
       };
     });

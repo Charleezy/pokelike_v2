@@ -270,6 +270,11 @@ async function initGame() {
     continueBtn.style.display = '';
     continueBtn.onclick = async () => {
       if (!loadRun()) return;
+      // Arm the auto driver here too. Resuming straight into a node calls
+      // onNodeClick WITHOUT going through showMapScreen, so without this auto
+      // would sit dormant after a reload with no indicator at all. The step
+      // re-arms on transient conditions, so one arm is enough to self-start.
+      if (typeof armAutoStep === 'function') armAutoStep();
       if (state.pendingRetry) { showLevelRetryScreen(); return; }
       if (Array.isArray(state.pendingPerkDraft) && state.pendingPerkDraft.length) await showPerkDraft();
       if (state.currentNode && !state.currentNode.visited) {
@@ -699,7 +704,213 @@ function startMap(mapIndex) {
   showMapScreen();
 }
 
+// Resolved node types auto may ENTER on its own. Everything else is a stop:
+// catch, item, mega, move_tutor, trade, shiny and legendary all end in a choice
+// a human has to make (legendary runs into showSwapScreen; mega routes through
+// doItemNode). 'question' is enterable but ranked last -- it only resolves to a
+// concrete type inside onNodeClick, so it may turn out to be a stop; that is
+// safe because auto stops at the resulting screen rather than guessing.
+const AUTO_ENTERABLE_TYPES = new Set(['battle', 'trainer', 'boss', 'pokecenter', 'silver', 'event', 'question']);
+
+// A '?' resolved before a reload is already known -- prefer that over node.type.
+function autoResolvedType(node) {
+  const saved = state.savedQuestionResolve;
+  if (saved && saved.nodeId === node.id && saved.resolvedType) return saved.resolvedType;
+  return node.type;
+}
+
+function autoCanEnter(node) {
+  return AUTO_ENTERABLE_TYPES.has(autoResolvedType(node));
+}
+
+// Does the team want a Pokemon Center? Any fainted member, or the team averaging
+// under 60% health.
+function autoNeedsHealing() {
+  const team = state.team || [];
+  if (!team.length) return false;
+  if (team.some(p => p.currentHp <= 0)) return true;
+  const frac = team.reduce((a, p) => a + (p.currentHp / Math.max(1, p.maxHp)), 0) / team.length;
+  return frac < 0.6;
+}
+
+// Pick the next node for the auto driver. Deterministic and consumes NO rng():
+// a driver that burned entropy would make an auto run and a hand-played run from
+// the same seed diverge for the wrong reason. Ties break on lowest node id.
+// Returns null when nothing is enterable, which is the driver's signal to stop.
+// Note auto NEVER stops over HP -- when the team is hurt and no Center is
+// reachable it keeps fighting, bosses included. Centers are rare (weight 0 in
+// NODE_WEIGHTS; only the forced ones appear), so an HP-based stop would fire
+// constantly and destroy the idle time this exists to buy.
+const AUTO_TYPE_RANK = { trainer: 0, battle: 1, event: 2, question: 3, boss: 4 };
+
+function chooseAutoNode(nodes) {
+  const open = (nodes || []).filter(n => n && !n.visited && autoCanEnter(n));
+  if (!open.length) return null;
+  if (autoNeedsHealing()) {
+    const centers = open.filter(n => autoResolvedType(n) === 'pokecenter');
+    if (centers.length) return centers.sort((a, b) => String(a.id) > String(b.id) ? 1 : -1)[0];
+  }
+  const ranked = open.filter(n => autoResolvedType(n) !== 'pokecenter' || autoNeedsHealing());
+  const pool = ranked.length ? ranked : open;
+  return pool.slice().sort((a, b) => {
+    const ra = AUTO_TYPE_RANK[autoResolvedType(a)] ?? 9;
+    const rb = AUTO_TYPE_RANK[autoResolvedType(b)] ?? 9;
+    if (ra !== rb) return ra - rb;
+    return String(a.id) > String(b.id) ? 1 : -1;
+  })[0];
+}
+
+const AUTO_STEP_DELAY_MS = 450;
+const AUTO_MAX_RETRIES = 3;
+
+// Which auto setting governs the CURRENT battle. runBattleScreen's interactive
+// branch is shared with the Battle Tower in Manual mode, so reading campaignAuto
+// unconditionally would let a campaign toggle silently take over a Tower run the
+// player explicitly set to Manual -- and the Tower is the mode with persistent
+// stage/streak progression to lose.
+function shouldAutoBattle() {
+  const s = getSettings();
+  return state.isEndlessMode ? !!s.endlessAuto : !!s.campaignAuto;
+}
+
+// Slower cadence for re-arming after a transient bail, so the recovery poll is
+// cheap while a battle is on screen.
+const AUTO_REARM_DELAY_MS = 1500;
+// Body-appended overlays that sit OVER whatever screen is active. showScreen()
+// only toggles .screen elements, so the active screen can still be the map
+// while one of these covers it -- the driver must not click a node underneath.
+const AUTO_BLOCKING_OVERLAYS = [
+  // The play-session lock (playgate.js) is a deliberate gate, not a pending
+  // choice -- auto must wait it out, not play the map underneath it.
+  'playgate-lock',
+  'tutorial-overlay', 'eevee-choice-overlay', 'gba-dialog-overlay',
+  'item-equip-modal', 'usable-item-modal', 'move-upgrade-modal',
+  'swap-trait-overlay', 'settings-modal', 'tab-takeover-overlay',
+];
+
+// Several of these live in the DOM permanently and are toggled with
+// display:none (#eevee-choice-overlay and #gba-dialog-overlay among them), so
+// testing for EXISTENCE would report a block that isn't there. Test visibility.
+function autoOverlayVisible(el) {
+  if (!el || !document.body.contains(el)) return false;
+  const cs = getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}
+
+// Screens auto can LAND on but cannot resolve -- it entered the node (a '?'
+// that resolved into one of these, say) and now a human has to choose. The
+// driver has to name them: otherwise the indicator keeps reading "playing"
+// while the run sits waiting, which is the silent stall this exists to avoid.
+const AUTO_WAITING_SCREENS = {
+  'catch-screen': 'a Pokemon to catch is waiting on you',
+  'item-screen': 'an item to pick is waiting on you',
+  'swap-screen': 'a full team needs a slot freed',
+  'trade-screen': 'a trade is waiting on you',
+  'shiny-screen': 'a shiny is waiting on you',
+};
+
+const AUTO_OVERLAY_REASONS = {
+  'playgate-lock': 'the play-session lock is counting down',
+  'eevee-choice-overlay': 'an evolution choice is waiting on you',
+  'gba-dialog-overlay': 'a prompt is waiting on you',
+  'move-upgrade-modal': 'a move upgrade is waiting on you',
+  'usable-item-modal': 'an item is waiting on you',
+  'item-equip-modal': 'a perk or item is waiting on you',
+  'swap-trait-overlay': 'a swap is waiting on you',
+  'tutorial-overlay': 'the tutorial is open',
+  'settings-modal': 'Settings is open',
+  'tab-takeover-overlay': 'another tab took over this run',
+};
+
+function autoBlockingOverlay() {
+  return AUTO_BLOCKING_OVERLAYS.find(id => autoOverlayVisible(document.getElementById(id))) || null;
+}
+let _autoStepPending = false;
+
+// Arm exactly ONE driver step. showMapScreen is the hook because every node
+// completion funnels through it -- including startMap and the deadlock retreat,
+// both of which are legitimate "we are on the map now" moments. The pending flag
+// is what keeps two scheduled steps from stacking.
+function armAutoStep(delay = AUTO_STEP_DELAY_MS) {
+  if (_autoStepPending) return;
+  if (!getSettings().campaignAuto || state.isEndlessMode) return;
+  _autoStepPending = true;
+  const myGen = runGeneration;
+  setTimeout(() => { _autoStepPending = false; autoStep(myGen); }, delay);
+}
+
+// Name what is blocking, so a stop never looks like a stall.
+function autoStopReason(open) {
+  if (!open || !open.length) return 'no node to take';
+  const label = {
+    catch: 'a Catch', item: 'an Item', mega: 'a Mega', move_tutor: 'a Move Tutor',
+    trade: 'a Trade', shiny: 'a Shiny', legendary: 'a Legendary',
+  };
+  const names = [...new Set(open.map(n => label[autoResolvedType(n)] || autoResolvedType(n)))];
+  return names.join(' / ') + ' node needs you';
+}
+
+function autoStep(myGen) {
+  // Terminal bails: auto is genuinely not in charge any more.
+  if (!getSettings().campaignAuto) { clearAutoStatus(); return; }      // toggled off while waiting
+  if (state.isEndlessMode) return;                                     // the Tower has its own driver
+
+  // A step scheduled by a PREVIOUS run. Don't act on it -- but do re-arm under
+  // the current generation, or the chain dies: armAutoStep() calls made while
+  // this stale timer was pending were dropped by the _autoStepPending latch, so
+  // returning bare would leave auto green, idle and apparently broken right at
+  // the feature's main entry point (toggle on, start a new run).
+  if (myGen !== runGeneration) { armAutoStep(); return; }
+
+  // Transient bails: mid-battle, mid-screen-transition, or a node is still
+  // resolving. These MUST re-arm. A step that simply returned here would leave
+  // auto dormant until the next showMapScreen -- and if the bail was a
+  // transition race, that call has already happened, so auto would sit there
+  // with the toggle on, a stale reason showing, and an enterable node in front
+  // of it. That is the silent stall this feature exists to avoid.
+  // Overlays FIRST. The decision overlays that matter -- the evolution branch
+  // and the perk draft -- are raised from inside the battle win path, so
+  // _nodeClickBusy is true and a non-map screen is active while they are up. A
+  // screen-first check would hit the transient bail and never name them, which
+  // is precisely the silent stall this feature exists to avoid.
+  const overlay = autoBlockingOverlay();
+  if (overlay) {
+    setAutoStatus('paused', AUTO_OVERLAY_REASONS[overlay] || 'something on screen is waiting on you');
+    armAutoStep(AUTO_REARM_DELAY_MS);
+    return;
+  }
+
+  const screenId = document.querySelector('.screen.active')?.id;
+  if (!state.map || _nodeClickBusy || screenId !== 'map-screen') {
+    if (AUTO_WAITING_SCREENS[screenId]) setAutoStatus('paused', AUTO_WAITING_SCREENS[screenId]);
+    armAutoStep(AUTO_REARM_DELAY_MS);
+    return;
+  }
+
+  const open = getAccessibleNodes(state.map).filter(n => !n.visited);
+  const pick = chooseAutoNode(open);
+  if (!pick) {
+    // Stop, and do NOT reschedule: a blocked map waits for the next
+    // showMapScreen, which is exactly when the player has dealt with it.
+    // The toggle stays ON so auto resumes by itself.
+    setAutoStatus('paused', autoStopReason(open));
+    return;
+  }
+  setAutoStatus('running', null);
+  // Fire-and-forget, but never silently: a throw here would otherwise become an
+  // unhandled rejection, leave the indicator reading "playing", and end the
+  // chain, since nothing re-arms if showMapScreen never runs.
+  Promise.resolve(onNodeClick(pick)).catch(err => {
+    console.error('[auto] node handler failed', err);
+    setAutoStatus('paused', 'something went wrong \u2014 take it from here');
+    armAutoStep(AUTO_REARM_DELAY_MS);
+  });
+}
+
 function showMapScreen() {
+  if (typeof renderAutoToggles === 'function') renderAutoToggles();
   // In endless mode, delegate to the endless map renderer (which uses the correct click handler)
   if (state.isEndlessMode) { saveRun(); showEndlessMapScreen(); return; }
 
@@ -743,8 +954,13 @@ function showMapScreen() {
   saveRun();
 
   if (!localStorage.getItem('poke_tutorial_seen')) {
-    showTutorialOverlay();
+    // Under auto-play the tutorial is not a decision, and its click-anywhere
+    // overlay would sit over the map blocking the driver -- so skip SHOWING it.
+    // Deliberately NOT marked seen: that is account-level state, and flipping
+    // auto on once shouldn't cost the player the tutorial forever in manual play.
+    if (!getSettings().campaignAuto) showTutorialOverlay();
   }
+  armAutoStep();
 }
 
 function showTutorialOverlay() {
@@ -1365,6 +1581,8 @@ function showElitePrepScreen({ title, subtitle, nextBoss }) {
       resolve();
     };
     btn.addEventListener('click', onContinue);
+    // Under auto-play the prep screen is not a decision either.
+    if (getSettings().campaignAuto) onContinue();
   });
 }
 
@@ -3131,14 +3349,32 @@ function canAffect(attacker, defender) {
     !m.noDamage && getTypeEffectiveness(m.type, defender.types || ['Normal']) > 0);
 }
 
-function aiPlayerAction(active, team, idx, enemy) {
+function aiPlayerAction(active, team, idx, enemy, switchedLast = false) {
   // Auto mode: if the active Pokémon can't touch the enemy (immunity) but a
   // benched teammate can, switch instead of failing attacks forever.
   if (!canAffect(active, enemy)) {
     const alt = team.findIndex((p, i) => i !== idx && p.currentHp > 0 && canAffect(p, enemy));
     if (alt >= 0) return { type: 'switch', idx: alt };
   }
-  return { type: 'attack', move: bestMoveVs(active, enemy) };
+  const myMove = bestMoveVs(active, enemy);
+  // Bail off a Pokémon about to be knocked out when a benched one survives the
+  // hit — unless there's a KO to take first, or we just switched (the same
+  // one-turn cooldown the enemy gets, which is what stops double-switching).
+  // Deliberately WITHOUT the enemy's rng() < 0.85 roll: that roll exists to make
+  // the opponent imperfect, which is not wanted for the side that has to clear a
+  // run unattended, and skipping it keeps the auto path from consuming rng.
+  if (!switchedLast && calcDamagePreview(active, enemy, myMove) < enemy.currentHp) {
+    const incoming = calcDamagePreview(enemy, active, bestMoveVs(enemy, active));
+    if (incoming >= active.currentHp) {
+      // Must also be able to DO something: bailing into a mon that survives but
+      // cannot touch the enemy hands over a free turn, and the immunity branch
+      // above would then switch straight back out -- the double-switch the
+      // one-turn cooldown exists to prevent, reached through the other branch.
+      const t = bestSwitchTarget(team, idx, enemy);
+      if (t && t.survives && canAffect(team[t.idx], enemy)) return { type: 'switch', idx: t.idx };
+    }
+  }
+  return { type: 'attack', move: myMove };
 }
 
 // True mutual-immunity standoff: no alive member of either side can affect
@@ -3163,18 +3399,28 @@ function chooseEnemyAction(active, team, idx, playerActive, switchedLast) {
   const aboutToDie = playerDmg >= active.currentHp;
 
   if (aboutToDie && !switchedLast) {
-    const cands = team.map((p, i) => ({ p, i })).filter(x => x.i !== idx && x.p.currentHp > 0);
-    let pick = null, bestScore = -Infinity, pickSurvives = false;
-    for (const c of cands) {
-      const incoming = calcDamagePreview(playerActive, c.p, bestMoveVs(playerActive, c.p));
-      const outgoing = calcDamagePreview(c.p, playerActive, bestMoveVs(c.p, playerActive));
-      const survives = incoming < c.p.currentHp;
-      const score = (survives ? 1000 : 0) + outgoing - incoming;
-      if (score > bestScore) { bestScore = score; pick = c.i; pickSurvives = survives; }
-    }
-    if (pick !== null && pickSurvives && rng() < 0.85) return { type: 'switch', idx: pick };
+    const t = bestSwitchTarget(team, idx, playerActive);
+    if (t && t.survives && rng() < 0.85) return { type: 'switch', idx: t.idx };
   }
   return { type: 'attack', move: myMove };
+}
+
+// Best benched candidate to bring in against `opponentActive`: prefers one that
+// survives the incoming hit, then the best damage trade. Consumes NO rng, so
+// either side can call it — the caller decides whether to act on the answer.
+// Returns null when the bench is empty.
+function bestSwitchTarget(team, idx, opponentActive) {
+  let pick = null, bestScore = -Infinity, pickSurvives = false;
+  for (let i = 0; i < team.length; i++) {
+    if (i === idx || team[i].currentHp <= 0) continue;
+    const p = team[i];
+    const incoming = calcDamagePreview(opponentActive, p, bestMoveVs(opponentActive, p));
+    const outgoing = calcDamagePreview(p, opponentActive, bestMoveVs(p, opponentActive));
+    const survives = incoming < p.currentHp;
+    const score = (survives ? 1000 : 0) + outgoing - incoming;
+    if (score > bestScore) { bestScore = score; pick = i; pickSurvives = survives; }
+  }
+  return pick === null ? null : { idx: pick, survives: pickSurvives };
 }
 // Interactive driver over the shared round-stepper (battle.js). The engine
 // loop, damage, items, statuses and turn order are the SAME code the Battle
@@ -3198,13 +3444,15 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
   if (aborted()) return result(false);
 
   let enemySwitchedLast = false;
+  let playerSwitchedLast = false;
   const io = {
     interactive: true,
     allowStruggle: !!opts.allowStruggle, // Battle Tower manual mode
     playerAction: async c => {
       battleSpeedMultiplier = _battleAuto ? SKIP_SPEED : 1;
-      const action = await awaitPlayerAction(pTeam, c.pIdx, eTeam[c.eIdx]);
+      const action = await awaitPlayerAction(pTeam, c.pIdx, eTeam[c.eIdx], playerSwitchedLast);
       if (aborted()) throw BATTLE_ABORTED;
+      playerSwitchedLast = action.type === 'switch';
       return action;
     },
     enemyAction: c => {
@@ -3235,6 +3483,12 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
         const n = eTeam.findIndex(p => p.currentHp > 0);
         if (n >= 0) {
           ctx.eIdx = n;
+          // A forced replacement IS a switch: without this, chooseEnemyAction
+          // runs next round with switchedLast still false, the
+          // `aboutToDie && !switchedLast` cooldown is skipped on exactly the
+          // turn it was written for, and the mon just sent out immediately
+          // switches straight back out again.
+          enemySwitchedLast = true;
           await animateInteractiveEvents([{ type: 'send_out', side: 'enemy', idx: n, name: eTeam[n].name }], pTeam, eTeam, hpTrack);
         }
       }
@@ -3242,6 +3496,7 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
         const nextIdx = _battleAuto ? pTeam.findIndex(p => p.currentHp > 0) : await openPartySelector(pTeam, ctx.pIdx, true);
         if (aborted()) return result(false);
         ctx.pIdx = nextIdx;
+        playerSwitchedLast = true; // mirror of the enemy replacement above
         ctx.playerParticipants.add(nextIdx);
         await animateInteractiveEvents([{ type: 'send_out', side: 'player', idx: nextIdx, name: pTeam[nextIdx].nickname || pTeam[nextIdx].name }], pTeam, eTeam, hpTrack);
       }
@@ -3347,7 +3602,11 @@ function runBattleScreen(enemyTeam, isBoss, onWin, onLose, enemyName = null, ene
       continueEl.textContent = 'Continue';
       continueEl.disabled = false;
       battleSpeedMultiplier = 1;
-      _battleAuto = false;
+      // Campaign auto-play: this runs on EVERY battle entry, which is what makes
+      // the toggle apply to a battle started before it was flipped on. The
+      // in-battle ▶ Auto button still sets _battleAuto directly and stays a
+      // one-off for the current fight — it must not write the setting.
+      _battleAuto = shouldAutoBattle();
       const res = await runInteractiveBattle(pTeamCopy, eTeamInit, enemyItems, {
         isBoss, enemyName,
         traitsConfig: state.isEndlessMode ? traitsConfig : null,
@@ -3539,6 +3798,9 @@ function showBadgeScreen(leader) {
   };
   nextBtn.onclick = advance;
   document.addEventListener('keydown', onKey);
+  // Under auto-play the badge screen is not a decision -- advance it. The perk
+  // draft that advance() awaits IS a decision and is deliberately left to stop.
+  if (getSettings().campaignAuto) advance();
 }
 
 async function showGameOver() {
@@ -3555,6 +3817,11 @@ async function showGameOver() {
 
 async function doGameOver() {
   localStorage.setItem('poke_win_streak', '0');
+  // The run is over. Auto stops here and never starts a new one -- the driver
+  // only ever arms from showMapScreen and the title screen is not it, but the
+  // indicator still has to say so or the player returns to an unexplained title.
+  // The toggle stays ON, so a run they start later picks auto back up.
+  if (getSettings().campaignAuto) setAutoStatus('paused', 'the run ended — start a new one when you like');
   clearSavedRun();
   if (typeof syncToCloud === 'function') {
     await Promise.race([syncToCloud(), new Promise(r => setTimeout(r, 3000))]);
@@ -3619,10 +3886,34 @@ function showLevelRetryScreen() {
   state.pendingRetry = true;
   saveRun();
   showScreen('gameover-screen');
+
+  // Auto-play retries a floor, but only AUTO_MAX_RETRIES times in a row. A retry
+  // cannot hard-loop -- retryCurrentMap restores the team and items from
+  // mapStartSnapshot and reseeds for a fresh layout -- so the cap is not there to
+  // prevent a deadlock. It is there so an unattended run cannot spend hours
+  // re-attempting a floor the team cannot clear. state.mapRetries is already
+  // maintained and already zeroed by startMap, which is the reset point we want.
+  // A retry the PLAYER clicks is not blocked: auto resumes afterwards and the
+  // counter keeps climbing, so a deliberate further attempt still plays out.
+  if (getSettings().campaignAuto) {
+    const attempts = state.mapRetries || 0;
+    if (attempts < AUTO_MAX_RETRIES) {
+      setAutoStatus('running', null);
+      // Deferred, NOT called inline: showLevelRetryScreen runs from the battle's
+      // loss path, so retryCurrentMap -> startMap -> showMapScreen would execute
+      // while that battle is still unwinding. Let the stack clear first.
+      const myGen = runGeneration;
+      setTimeout(() => { if (myGen === runGeneration && getSettings().campaignAuto) retryCurrentMap(); }, AUTO_STEP_DELAY_MS);
+    } else {
+      setAutoStatus('paused', `level ${state.currentMap + 1} lost ${attempts} times — your call`);
+    }
+  }
 }
 
 function showWinScreen() {
   showScreen('win-screen');
+  // Victory is an ending too: stop, and never click Play Again.
+  if (getSettings().campaignAuto) setAutoStatus('paused', 'you won — Play Again is yours to press');
   document.getElementById('win-team').innerHTML = state.team.map(p => {
     const itemHtml = p.heldItem
       ? `<div style="display:flex;align-items:center;gap:4px;font-size:8px;color:var(--text-dim);margin-top:4px;">${itemIconHtml(p.heldItem, 14)}<span>${p.heldItem.name}</span></div>`
