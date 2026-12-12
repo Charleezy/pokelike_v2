@@ -3193,7 +3193,8 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
 
   const startEvents = battleStart(ctx, true);
   if (ctx.pIdx < 0 || ctx.eIdx < 0) return result(ctx.pIdx >= 0 && ctx.eIdx < 0);
-  playBattleOpening(startEvents, pTeam, eTeam, hpTrack); // not awaited: the player can act at once
+  playBattleOpening(startEvents); // doesn't block: the player can act at once
+  for (const ev of startEvents) if (ev.type === 'effect') hpTrack[ev.side][ev.idx] = ev.hpAfter;
 
   let enemySwitchedLast = false;
   const io = {
