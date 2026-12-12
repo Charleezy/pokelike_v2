@@ -3194,8 +3194,7 @@ async function runInteractiveBattle(pTeamRaw, eTeamRaw, enemyItems, opts = {}) {
 
   const startEvents = battleStart(ctx, true);
   if (ctx.pIdx < 0 || ctx.eIdx < 0) return result(ctx.pIdx >= 0 && ctx.eIdx < 0);
-  if (startEvents.length) await animateInteractiveEvents(startEvents, pTeam, eTeam, hpTrack);
-  if (aborted()) return result(false);
+  playBattleOpening(startEvents, pTeam, eTeam, hpTrack); // not awaited: the player can act at once
 
   let enemySwitchedLast = false;
   const io = {

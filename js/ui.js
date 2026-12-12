@@ -3551,6 +3551,46 @@ function showBattleHitMessage(text) {
     Math.max(400, 1500 / battleSpeedMultiplier));
 }
 
+// Battle opening: send-outs, Loaded Dice and start-of-fight traits. The engine has
+// already applied all of it, so final badges/HP land synchronously and the effects
+// play on top without blocking the command bar. Benched cards get no popups.
+function playBattleOpening(events, pTeam, eTeam, hpTrack) {
+  const popupCount = new Map();
+  const popup = (el, show) => {
+    if (!el.classList.contains('active-pokemon')) return;
+    const n = popupCount.get(el) || 0;
+    popupCount.set(el, n + 1);
+    setTimeout(() => { if (el.isConnected) show(); }, n * 150);
+  };
+
+  for (const ev of events) {
+    const el = document.querySelector(`#${ev.side}-side .battle-pokemon[data-idx="${ev.idx}"]`);
+    if (!el) continue;
+    if (ev.type === 'send_out') {
+      // renderBattleField already marked the lead active.
+      const spr = el.querySelector('.battle-sprite');
+      if (spr) { spr.classList.add('entering'); setTimeout(() => spr.classList.remove('entering'), 520); }
+    } else if (ev.type === 'stat_change') {
+      el._stages = { ...el._stages, [ev.stat]: ev.newStage };
+      updateBattleStages(el, el._stages);
+      popup(el, () => animateStatChange(el, ev.stat, ev.change));
+    } else if (ev.type === 'trait_trigger') {
+      popup(el, () => {
+        const p = document.createElement('div');
+        p.className = 'crit-popup';
+        p.textContent = `${ev.traitType} Trait!`;
+        el.appendChild(p);
+        setTimeout(() => p.remove(), 800);
+      });
+    } else if (ev.type === 'effect') {
+      const track = hpTrack[ev.side];
+      const max = (ev.side === 'player' ? pTeam : eTeam)[ev.idx].maxHp;
+      animateHpBar(el, track[ev.idx], ev.hpAfter, max);
+      track[ev.idx] = ev.hpAfter;
+    }
+  }
+}
+
 // Animate a single round's worth of events on the already-rendered field.
 // hpTrack = { player:[...], enemy:[...] } holds the currently-DISPLAYED HP so
 // bars tween smoothly from frame to frame. Reuses the same FX as the auto path.
