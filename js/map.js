@@ -1009,12 +1009,7 @@ function renderMap(map, container, onNodeClick) {
         ? endlessState.currentRegion.trainers[endlessState.mapIndexInRegion]
         : null;
       if (trainerData?.speciesIds?.length) {
-        const BASE = 'sprites/pokemon/';
-        const imgs = trainerData.speciesIds.map(id =>
-          `<img src="${BASE}${id}.png" style="width:28px;height:28px;image-rendering:pixelated;" onerror="this.style.display='none'">`
-        ).join('');
-        const name = trainerData.archetype?.name || '???';
-        hoverLabel = `<div style="font-size:7px;margin-bottom:3px;text-align:center;">${name}</div><div style="display:flex;flex-wrap:wrap;gap:2px;justify-content:center;">${imgs}</div>`;
+        hoverLabel = towerBossLabel(trainerData);
       }
     }
     g.addEventListener('mouseenter', e => { if (_hoverEnabled) _mapTooltip.show(hoverLabel, e.clientX, e.clientY); });
@@ -1209,6 +1204,12 @@ function bossTeamRows(team, showLevels = true) {
       ${p.heldItem && typeof itemIconHtml === 'function' ? `<span class="tt-poke-item">${itemIconHtml(p.heldItem, 16)}</span>` : ''}
       ${showLevels ? `<span class="tt-poke-lv">Lv${p.level}</span>` : ''}
     </div>`).join('');
+}
+
+// Battle Tower boss tooltip: map boss node and region panel.
+function towerBossLabel(trainer) {
+  return `<div class="tt-title">${trainer.archetype?.name || '???'}</div>` +
+         `<div class="tt-team">${bossTeamRows(towerBossTeam(trainer))}</div>`;
 }
 
 // The league node used to show nothing but "Elite Four & <champion>". It shows

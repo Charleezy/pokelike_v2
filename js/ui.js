@@ -4335,9 +4335,8 @@ function renderEndlessRegionPanel(region, currentMapIndex) {
       : isCurrent ? 'region-stage-row current'
       : isBigBoss ? 'region-stage-row boss'
       : 'region-stage-row';
-    const speciesAttr = (trainer.speciesIds || []).join(',');
 
-    return `<div class="${rowClass}" data-species="${speciesAttr}" style="cursor:default;">
+    return `<div class="${rowClass}" data-trainer="${i}" style="cursor:default;">
       <span style="display:inline-flex;gap:1px;align-items:center;">${typeBadges}</span>
       <span class="region-stage-name">${statusIcon}${isBigBoss ? '★ ' : ''}${name}</span>
       <span class="region-stage-level">Lv${trainer.displayLevel ?? trainer.level}</span>
@@ -4345,30 +4344,30 @@ function renderEndlessRegionPanel(region, currentMapIndex) {
   }).join('');
 
   panel.innerHTML = header + `<div class="region-stage-list">${rows}</div>`;
-  attachBossTeamTooltips(panel);
+  attachBossTeamTooltips(panel, region.trainers);
 }
 
-function attachBossTeamTooltips(container) {
-  const BASE = 'sprites/pokemon/';
+// Rows carry data-trainer = index into `trainers`.
+function attachBossTeamTooltips(container, trainers) {
   let tip = document.getElementById('boss-team-tip');
   if (!tip) {
     tip = document.createElement('div');
     tip.id = 'boss-team-tip';
-    tip.style.cssText = 'position:fixed;z-index:9999;pointer-events:none;display:none;gap:2px;align-items:center;padding:4px 6px;border:2px solid #4a4438;background:#181410;';
     document.body.appendChild(tip);
   }
 
-  container.querySelectorAll('[data-species]').forEach(row => {
-    const ids = (row.dataset.species || '').split(',').filter(Boolean);
-    if (!ids.length) return;
+  container.querySelectorAll('[data-trainer]').forEach(row => {
+    const trainer = trainers[row.dataset.trainer];
+    if (!trainer?.speciesIds?.length) return;
     row.addEventListener('mouseenter', () => {
-      tip.innerHTML = ids.map(id =>
-        `<img src="${BASE}${id}.png" style="width:32px;height:32px;image-rendering:pixelated;" onerror="this.style.display='none'">`
-      ).join('');
-      tip.style.display = 'flex';
+      tip.innerHTML = towerBossLabel(trainer);
+      tip.style.display = 'block';
+      // Beside the row, flipped to its left when the right edge is too close.
       const r = row.getBoundingClientRect();
-      tip.style.left = (r.right + 6) + 'px';
-      tip.style.top = r.top + 'px';
+      const t = tip.getBoundingClientRect();
+      const left = r.right + 6 + t.width <= window.innerWidth ? r.right + 6 : r.left - t.width - 6;
+      tip.style.left = Math.max(4, left) + 'px';
+      tip.style.top = Math.max(4, Math.min(r.top, window.innerHeight - t.height - 4)) + 'px';
     });
     row.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
   });
