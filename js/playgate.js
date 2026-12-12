@@ -1,20 +1,23 @@
 // playgate.js — SPIKE / THROWAWAY.
 //
-// Self-imposed friction: you get a play budget of 5 minutes. When it runs out
+// Self-imposed friction: you get a play budget (5 minutes by default). When it runs out
 // the lock is *due*, and it lands when your next trainer, rival or gym battle
-// ends — never mid-battle or mid-pick. The game then locks for 90 seconds with
+// ends — never mid-battle or mid-pick. The game then locks (90 seconds by default) with
 // a countdown on screen, unlocks, and the budget refills. The clock doesn't start until your first trainer,
 // rival or gym battle ends, so none of the run-up costs you anything.
 //
 // Deliberately self-contained so it can be deleted in one `rm` + one line of
 // index.html: no edits to state shape, no new save keys inside poke_current_run,
-// its own localStorage key, its own injected CSS. Nothing else in the codebase
-// knows it exists.
+// its own localStorage keys, its own injected CSS. The one outside reference is
+// an optional call in ui.js openSettingsModal() that adds the Play Timer section;
+// it does nothing when this file is gone.
 //
-// Feel-testing knobs (no reload loop needed — just change the URL):
+// Players set both durations in Settings → Play Timer.
+//
+// Feel-testing knobs, which override Settings for that page load (no reload loop needed — just change the URL):
 //   ?play=0.5&lock=0.5   30s of play, 30s of lockout
 //   ?play=5&lock=5       the original equal-time version
-//   (defaults: play 5 min, lock 1.5 min)
+//   (both in minutes)
 // Console:
 //   PLAYGATE.status()    current numbers
 //   PLAYGATE.arm()       start the clock without fighting a trainer
@@ -42,13 +45,30 @@
     const v = parseFloat(q.get(name));
     return Number.isFinite(v) && v > 0 ? v : dflt;
   }
-  const PLAY_MIN = minutesParam('play', 5);
-  const PLAY_MS = Math.round(PLAY_MIN * 60000);
-  // The lockout no longer mirrors the play budget. An equal 5 minutes was the
-  // original premise and it was simply too long to sit through; 90 seconds is
-  // still a real interruption without being a reason to close the tab. Pass
-  // ?lock= to override, including ?lock=5 for the original equal-time version.
-  const LOCK_MS = Math.round(minutesParam('lock', 1.5) * 60000);
+  // Durations: ?play= / ?lock= (this load only) beat the Settings menu, which
+  // beats the defaults. The lockout deliberately doesn't mirror the play budget:
+  // an equal 5 minutes was the original premise and it was simply too long to sit
+  // through; 90 seconds is still a real interruption without being a reason to
+  // close the tab.
+  const PREFS_KEY = 'poke_playgate_prefs';
+  const DURATIONS = {
+    play: { label: 'Focus (minutes)',   unitMs: 60000, dflt: 5,  min: 1, max: 240 },
+    lock: { label: 'Lockout (seconds)', unitMs: 1000,  dflt: 90, min: 5, max: 3600 },
+  };
+
+  function loadPrefs() {
+    try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; }
+  }
+  const clampDuration = (d, v) => Math.min(d.max, Math.max(d.min, Math.round(v)));
+  function durationMs(name) {
+    const d = DURATIONS[name];
+    const fromUrl = minutesParam(name, null);
+    if (fromUrl !== null) return Math.round(fromUrl * 60000);
+    const v = loadPrefs()[name];
+    return (Number.isFinite(v) ? clampDuration(d, v) : d.dflt) * d.unitMs;
+  }
+  let PLAY_MS = durationMs('play');
+  let LOCK_MS = durationMs('lock');
 
   let remaining = PLAY_MS;   // play budget left, ms
   let lockedUntil = 0;       // epoch ms; 0 = not locked
@@ -81,6 +101,55 @@
       localStorage.setItem(KEY, JSON.stringify({ remaining, lockedUntil, playMs: PLAY_MS }));
       lastSave = Date.now();
     } catch (e) { /* storage full or blocked — the gate just won't survive reload */ }
+  }
+
+  // ---- settings menu
+
+  // Takes effect immediately. Time already played still counts, so changing the
+  // focus length can't be used to refill the budget.
+  function setDuration(name, value) {
+    const d = DURATIONS[name];
+    const v = clampDuration(d, value);
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ ...loadPrefs(), [name]: v }));
+    } catch (e) { /* no storage: applies to this load only */ }
+    if (name === 'play') {
+      const used = PLAY_MS - remaining;
+      PLAY_MS = v * d.unitMs;
+      remaining = Math.max(0, PLAY_MS - used);
+    } else {
+      LOCK_MS = v * d.unitMs;
+    }
+    save();
+    render();
+  }
+
+  // Called by openSettingsModal() (ui.js) every time it renders.
+  function mountSettings(box) {
+    const title = document.createElement('div');
+    title.className = 'settings-section-title';
+    title.textContent = 'Play Timer';
+    box.appendChild(title);
+
+    Object.keys(DURATIONS).forEach(name => {
+      const d = DURATIONS[name];
+      const current = () => +((name === 'play' ? PLAY_MS : LOCK_MS) / d.unitMs).toFixed(2);
+      const fromUrl = minutesParam(name, null) !== null;
+
+      const row = document.createElement('label');
+      row.className = 'settings-row' + (fromUrl ? ' settings-row-disabled' : '');
+      row.innerHTML = `<span class="settings-label">${d.label}${fromUrl ? ' — set by URL' : ''}</span>
+        <input type="number" class="pg-duration" data-duration="${name}" inputmode="numeric"
+          min="${d.min}" max="${d.max}" step="1" ${fromUrl ? 'disabled' : ''}>`;
+      const input = row.querySelector('input');
+      input.value = current();
+      input.onchange = () => {
+        // Blank or junk snaps back to the current value.
+        if (Number.isFinite(input.valueAsNumber)) setDuration(name, input.valueAsNumber);
+        input.value = current();
+      };
+      box.appendChild(row);
+    });
   }
 
   // ---- state
@@ -190,12 +259,18 @@
 #playgate-lock .pg-title { font-size: 14px; color: var(--accent, #c89820); margin-bottom: 22px; }
 #playgate-lock .pg-clock { font-size: 46px; letter-spacing: 3px; margin-bottom: 20px; }
 #playgate-lock .pg-sub { font-size: 10px; color: var(--text-dim, #909080); line-height: 2; max-width: 30em; }
+.pg-duration {
+  width: 84px; flex-shrink: 0; padding: 6px; text-align: right;
+  font-family: 'Press Start 2P', monospace; font-size: 10px;
+  color: #181410; background: #fff; border: 2px solid #8a8478; border-radius: 4px;
+}
+body.dark-mode .pg-duration { color: #e0dcd0; background: #1e1c14; border-color: #5a5344; }
 @media (max-width: 480px) { #playgate-lock .pg-clock { font-size: 30px; } }
 `;
     document.head.appendChild(st);
   }
 
-  let pill = null, overlay = null, clockEl = null;
+  let pill = null, overlay = null, clockEl = null, subEl = null;
 
   function buildDom() {
     injectStyles();
@@ -209,10 +284,8 @@
     overlay.innerHTML = `
       <div class="pg-title">TIME'S UP</div>
       <div class="pg-clock">0:00</div>
-      <div class="pg-sub">
-        You played ${fmt(PLAY_MS)}. Now you wait ${fmt(LOCK_MS)}.<br>
-        The clock runs whether this tab is open or not.
-      </div>`;
+      <div class="pg-sub"></div>`;
+    subEl = overlay.querySelector('.pg-sub');
     clockEl = overlay.querySelector('.pg-clock');
     document.body.appendChild(overlay);
 
@@ -238,6 +311,10 @@
     }
     if (isLocked()) {
       pill.style.display = 'none';
+      if (!overlay.classList.contains('on')) {
+        subEl.innerHTML = `You played ${fmt(PLAY_MS)}. Now you wait ${fmt(LOCK_MS)}.<br>
+          The clock runs whether this tab is open or not.`;
+      }
       overlay.classList.add('on');
       clockEl.textContent = fmt(lockedUntil - Date.now());
       return;
@@ -286,6 +363,7 @@
   }
 
   window.PLAYGATE = {
+    mountSettings,
     status() {
       return {
         playMs: PLAY_MS, lockMs: LOCK_MS, enabled, armed,

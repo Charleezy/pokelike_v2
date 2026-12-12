@@ -4857,6 +4857,8 @@ function openSettingsModal() {
       };
     });
 
+    // Play Timer section; absent when playgate.js isn't loaded.
+    window.PLAYGATE?.mountSettings(modal.querySelector('.settings-modal-box'));
   }
 
   render();
