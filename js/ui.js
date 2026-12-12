@@ -3449,7 +3449,7 @@ function spawnHitBanners(targetEl, { crit, typeEff }) {
   if (!banners.length) return;
 
   const rect = targetEl.getBoundingClientRect();
-  const stackH = 76;
+  const stackH = 57;
   // Above the card by default; below it when that would leave the viewport.
   const above = rect.top - 10 - banners.length * stackH > 8;
   const wantX = rect.left + rect.width / 2;
@@ -3468,7 +3468,7 @@ function spawnHitBanners(targetEl, { crit, typeEff }) {
     // Keep the whole pill on screen (it's centred on `left` via translateX(-50%)).
     const half = b.offsetWidth / 2 + 8;
     b.style.left = Math.max(half, Math.min(window.innerWidth - half, wantX)) + 'px';
-    setTimeout(() => b.remove(), 3400 + i * 110);
+    setTimeout(() => b.remove(), 2550 + i * 110);
   });
 }
 
