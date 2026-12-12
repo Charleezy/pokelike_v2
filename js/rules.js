@@ -36,9 +36,9 @@ const POKELIKE_RULES = {
     "The Battle Tower uses the stage's generation. Types always follow the modern 18-type chart. " +
     "Mythical Pokémon (Mew, Celebi, Jirachi, Deoxys, Manaphy line, Darkrai, Shaymin, Arceus, Victini, " +
     "Keldeo, Meloetta, Genesect) appear only in campaign legendary encounters — never in the Battle Tower. " +
-    "Shiny Pokémon are cosmetic in every mode EXCEPT a Gen II run, where a shiny gets +20% to every base " +
-    "stat (applied when it is created, so its max HP is raised too). In the Battle Tower a shiny instead " +
-    "counts as two Pokémon of each of its types toward trait tiers.",
+    "In every campaign run (all generations, Normal and Nuzlocke) a shiny Pokémon gets +20% to every base " +
+    "stat, max HP included, and keeps it through evolution and Mega Evolution. In the Battle Tower a shiny " +
+    "gets no stat bonus and instead counts as two Pokémon of each of its types toward trait tiers.",
   generations: {
     "1": "Gen I (Kanto) — Pokémon #1-151. 8 Kanto Gym Leaders, then the Kanto Elite Four + Champion.",
     "2": "Gen II (Johto) — Pokémon #1-251. 8 Johto Gym Leaders, then the Johto Elite Four + Lance.",
@@ -295,9 +295,9 @@ const _GUIDE_SECTIONS = [
       <li>Starters build <b>permanent star buffs</b> across runs — earned from Battle Tower big-boss wins,
       kept between runs, <b>+10% to a stat per star, up to 10 stars</b>. These are the blue overlay on the
       stat bars, and they are <i>not</i> the same thing as in-battle stat stages.</li>
-      <li><b>Shiny Pokémon are cosmetic</b> — except in a <b>Gen II</b> run, where a shiny gets <b>+20% to
-      every base stat</b> (max HP included), and in the <b>Battle Tower</b>, where a shiny counts as two
-      Pokémon of each of its types toward trait tiers.</li>
+      <li><b>Shiny Pokémon</b> get <b>+20% to every base stat</b> (max HP included) in every campaign run, and
+      keep it when they evolve or Mega Evolve. In the <b>Battle Tower</b> they get no stat bonus — a shiny
+      counts as two Pokémon of each of its types toward trait tiers instead.</li>
     </ul>` },
   { id: 'items', icon: '🎒', title: 'Items', html: `
     <ul>

@@ -1510,13 +1510,18 @@ function calcHp(baseHp, level) {
   return Math.floor(baseHp * level / 50) + level + 10;
 }
 
+// Shinies get +20% to every base stat in the campaign. Not in the Battle Tower,
+// where they count double toward trait tiers instead. Anything that replaces a
+// Pokémon's baseStats (evolution, Mega) must go through this or the boost is lost.
+function withShinyBoost(baseStats, isShiny) {
+  if (!isShiny || (typeof state !== 'undefined' && state.isEndlessMode)) return baseStats;
+  return Object.fromEntries(Object.entries(baseStats).map(([k, v]) => [k, Math.round(v * 1.2)]));
+}
+
 function createInstance(species, level, isShiny = false, moveTier = 1) {
   const lvl = level || 5;
   const id = species.id ?? species.speciesId;
-  const gen2ShinyBoost = isShiny && typeof state !== 'undefined' && state.gen2Mode;
-  const baseStats = gen2ShinyBoost
-    ? Object.fromEntries(Object.entries(species.baseStats).map(([k, v]) => [k, Math.round(v * 1.2)]))
-    : species.baseStats;
+  const baseStats = withShinyBoost(species.baseStats, isShiny);
   const maxHp = calcHp(baseStats.hp, lvl);
   const spriteUrl = isShiny
     ? (species.shinySpriteUrl || `sprites/pokemon/shiny/${id}.png`)
@@ -3055,10 +3060,10 @@ function applyMegaForm(p) {
   const ratio = p.maxHp > 0 ? p.currentHp / p.maxHp : 1;
   p.name = 'Mega ' + m.megaName;
   p.types = [...m.types];
-  p.baseStats = { ...m.baseStats };
+  p.baseStats = { ...withShinyBoost(m.baseStats, p.isShiny) };
   p.spriteUrl = `sprites/pokemon/${p.isShiny ? 'shiny/' : ''}${m.megaId}.png`;
   const hpBuff = p.statBuffs?.hp ?? 0;
-  p.maxHp = Math.floor(calcHp(m.baseStats.hp, p.level) * (1 + 0.1 * hpBuff));
+  p.maxHp = Math.floor(calcHp(p.baseStats.hp, p.level) * (1 + 0.1 * hpBuff));
   p.currentHp = p.currentHp <= 0 ? 0 : Math.max(1, Math.round(p.maxHp * ratio));
   return true;
 }

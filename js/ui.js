@@ -4678,9 +4678,9 @@ async function checkAndEvolveTeam() {
 
     if (newSpecies) {
       pokemon.types     = newSpecies.types;
-      pokemon.baseStats = newSpecies.baseStats;
+      pokemon.baseStats = withShinyBoost(newSpecies.baseStats, pokemon.isShiny);
       const hpBuff      = pokemon.statBuffs?.hp ?? 0;
-      const newMax      = Math.floor(calcHp(newSpecies.baseStats.hp, pokemon.level) * (1 + 0.1 * hpBuff));
+      const newMax      = Math.floor(calcHp(pokemon.baseStats.hp, pokemon.level) * (1 + 0.1 * hpBuff));
       pokemon.maxHp     = newMax;
       pokemon.currentHp = wasFainted ? 0 : Math.max(1, Math.floor(oldHpRatio * newMax));
     }
