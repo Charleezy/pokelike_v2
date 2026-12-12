@@ -3613,7 +3613,12 @@ async function animateInteractiveEvents(events, pTeam, eTeam, hpTrack) {
 
     } else if (ev.type === 'stat_change') {
       const el = elFor(ev.side, ev.idx);
-      if (el && typeof animateStatChange === 'function') animateStatChange(el, ev.stat, ev.change);
+      if (el) {
+        animateStatChange(el, ev.stat, ev.change);
+        // Stages live on the card element, so a fresh renderBattleField resets them.
+        el._stages = { ...el._stages, [ev.stat]: ev.newStage };
+        updateBattleStages(el, el._stages);
+      }
       await sleep(220);
 
     } else if (ev.type === 'faint') {
@@ -4158,8 +4163,7 @@ function updateBattleStages(pokemonEl, stages) {
     .filter(([, v]) => v !== 0)
     .map(([stat, v]) => {
       const cls = v > 0 ? 'stage-up' : 'stage-down';
-      const arrow = v > 0 ? '▲' : '▼';
-      return `<span class="battle-stage-badge ${cls}">${labels[stat] ?? stat} ${arrow}${Math.abs(v)}</span>`;
+      return `<span class="battle-stage-badge ${cls}" title="×${stageMultiplier(v).toFixed(2)} until the battle ends">${labels[stat] ?? stat} ${v > 0 ? '+' : ''}${v}</span>`;
     }).join('');
 }
 

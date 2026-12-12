@@ -1173,7 +1173,7 @@ body.dark-mode #badge-count-panel {
 }
 /* Stat-stage badges move to the top-left — the bottom now belongs to name/HP. */
 .battle-stages { position: absolute; top: 4px; left: 4px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; z-index: 4; }
-.battle-stage-badge { font-family: 'Press Start 2P', monospace; font-size: 5px; padding: 1px 3px; border-radius: 2px; box-shadow: 1px 1px 0 0 #000; }
+.battle-stage-badge { font-family: 'Press Start 2P', monospace; font-size: 8px; padding: 3px 4px; border-radius: 2px; box-shadow: 1px 1px 0 0 #000; }
 .stage-up   { background: #1a3a1a; color: #5af055; border: 1px solid #5af055; }
 .stage-down { background: #3a1a1a; color: #f05545; border: 1px solid #f05545; }
 
@@ -4622,6 +4622,7 @@ body.dark-mode .region-card { filter: brightness(0.93); }
 .battle-pokemon.active-pokemon .attack-charge { bottom: 96px; }
 @media (max-width: 600px) {
   .battle-poke-name { font-size: 6px; padding: 2px 7px; }
+  .battle-stage-badge { font-size: 7px; padding: 2px 3px; }
   .battle-pokemon .poke-hp { padding: 2px 4px; }
 }
 
